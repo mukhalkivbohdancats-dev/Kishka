@@ -399,7 +399,7 @@ object BloxInstall {
         while (attempt < attempts) {
             attempt++
             try {
-                val conn = URL(KishkaManager.SERVER_URL + "/blox/manifest.json").openConnection() as HttpURLConnection
+                val conn = URL(BloxNet.url + "/blox/manifest.json").openConnection() as HttpURLConnection
                 conn.connectTimeout = timeoutMs
                 conn.readTimeout = timeoutMs
                 try {
@@ -528,7 +528,7 @@ object BloxInstall {
             try {
                 var got = 0L
                 val md = MessageDigest.getInstance("SHA-256")
-                val conn = URL(KishkaManager.SERVER_URL + "/blox/files/" + f.name).openConnection() as HttpURLConnection
+                val conn = URL(BloxNet.url + "/blox/files/" + f.name).openConnection() as HttpURLConnection
                 conn.connectTimeout = timeoutMs
                 conn.readTimeout = timeoutMs
                 try {
