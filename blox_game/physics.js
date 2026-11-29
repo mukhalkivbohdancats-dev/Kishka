@@ -68,6 +68,7 @@
         height: 5,
         maxSlope: 1.35,     // найкрутіший схил, на який можна ступити (~54 градуси)
         snapDown: 1.4,      // скільки можна «спуститися» по схилу, не перейшовши в падіння
+        stepUp: 1.1,        // на скільки студів можна «ступити» вгору на борт машини (вище — лише стрибком)
         accel: 130,         // розгін на землі, студів/с²: повна швидкість за ~0.12 с (плавний, а не різкий старт)
         decel: 190,         // гальмування на землі при відпущеному джойстику
         air: 0.45           // у повітрі керування слабше (частка від наземного розгону)
@@ -193,29 +194,79 @@
         return { x: px, y: World.heightAt(px, pz), z: pz, ry: 0, vy: 0, vx: 0, vz: 0, onGround: true, speed: 0, a: 0 };
     }
 
-    // Виштовхує персонажа з машин (машина — тверда коробка на землі). Персонаж не проходить крізь кузов,
-    // але може стояти впритул і сідати: відстань посадки більша за габарит.
-    function pushWalkerOutOfCars(w, cars) {
-        if (!cars) return;
+    // ================================================================== ПЕРСОНАЖ І МАШИНИ (27.11.2026)
+    // Тверде тіло машини — коробка (довжина × ширина × висота), що повертається й НАХИЛЯЄТЬСЯ разом із машиною (кватерніон car.q).
+    // Тому хітбокс нахилений так само, як кузов. Персонаж не проходить крізь борти, але може СТАТИ на машину: на дах (висока частина кабіни)
+    // або капот/багажник (нижча частина). Стоячи на машині, він їде разом із нею (позиція зберігається в системі машини, тож
+    // і нахил, і поворот, і рух передаються персонажу). Машини розрізняються за car.key (для чужих — id власника, для моєї — 'me').
+    var _wR = [0, 0, 0, 0, 0, 0, 0, 0, 0], _wv = [0, 0, 0], _wq = [0, 0, 0, 1];
+    function carRot(car, out) {
+        var q = car.q;
+        if (!(q && q.length >= 4 && isNum(q[0]) && isNum(q[1]) && isNum(q[2]) && isNum(q[3]))) { q = _wq; qFromEuler(q, car.ry || 0, car.pitch || 0, car.roll || 0); }
+        return matFromQ(out, q);
+    }
+    // Висота верху кузова (в системі машини) на відстані lz уздовж довжини: кабіна/кузов — дах, решта — капот і багажник
+    function carTopY(def, lz) {
+        var cb = def.cabin || [-2, 2];
+        return (lz >= cb[0] && lz <= cb[1]) ? def.hullH : def.deck;
+    }
+    // Висота опорної площини верху кузова у світі над точкою (x, z) для машини з матрицею R. Повертає NaN, якщо машина лежить на боці.
+    function carPlaneY(car, R, top, x, z) {
+        if (R[4] < 0.35) return NaN;
+        var cy = isNum(car.y) ? car.y : 0;
+        return cy + (top - R[3] * (x - car.x) - R[5] * (z - car.z)) / R[4];
+    }
+
+    // Виштовхує персонажа з боків машин і шукає опору на даху/капоті. Повертає найвищу опору { y, car } або null.
+    function walkerVsCars(w, cars) {
+        if (!cars) return null;
+        var best = null;
         for (var i = 0; i < cars.length; i++) {
             var car = cars[i];
             if (!car || !isNum(car.x) || !isNum(car.z)) continue;
             var def = CARS[car.type] || CARS.sedan;
             var dx = w.x - car.x, dz = w.z - car.z;
-            var far = def.len / 2 + WALK.radius + 2;
+            var far = def.len / 2 + def.wid / 2 + WALK.radius + 3;
             if (dx * dx + dz * dz > far * far) continue;
             var cy = isNum(car.y) ? car.y : 0;
-            if (w.y > cy + def.height - 0.3 || w.y + WALK.height < cy + 0.5) continue;      // над дахом чи під машиною (у польоті)
-            var cs = Math.cos(car.ry || 0), sn = Math.sin(car.ry || 0);
-            var lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
-            var hx = def.wid / 2 + WALK.radius, hz = def.len / 2 + WALK.radius;
-            if (Math.abs(lx) < hx && Math.abs(lz) < hz) {
-                if (hx - Math.abs(lx) < hz - Math.abs(lz)) lx = (lx < 0 ? -1 : 1) * hx; else lz = (lz < 0 ? -1 : 1) * hz;
-                w.x = car.x + lx * cs + lz * sn;
-                w.z = car.z - lx * sn + lz * cs;
-                w.vx = 0; w.vz = 0;
+            carRot(car, _wR);
+            unrotV(_wR, dx, w.y - cy, dz, _wv);
+            var lx = _wv[0], ly = _wv[1], lz = _wv[2];
+            var hx = def.wid / 2, hz = def.len / 2, top = carTopY(def, lz);
+            // опора: ноги над площею кузова (не глибше stepUp під верхом) і не вище за верх + 3 студи
+            if (Math.abs(lx) <= hx + 0.15 && Math.abs(lz) <= hz && ly >= top - WALK.stepUp && ly <= top + 3) {
+                var py = carPlaneY(car, _wR, top, w.x, w.z);
+                if (py === py && (!best || py > best.y)) best = { y: py, car: car };
+                continue;
+            }
+            // збоку: тіло персонажа перетинає коробку -> виштовхуємо вздовж найкоротшої локальної осі (по X чи Z машини)
+            if (ly < top - WALK.stepUp && ly > 0.3 - WALK.height) {
+                var px = hx + WALK.radius, pz = hz + WALK.radius;
+                if (Math.abs(lx) < px && Math.abs(lz) < pz) {
+                    var dlx = 0, dlz = 0;
+                    if (px - Math.abs(lx) < pz - Math.abs(lz)) dlx = (lx < 0 ? -px : px) - lx; else dlz = (lz < 0 ? -pz : pz) - lz;
+                    rotV(_wR, dlx, 0, dlz, _wv);
+                    w.x += _wv[0]; w.z += _wv[2];
+                    w.vx = 0; w.vz = 0;
+                }
             }
         }
+        return best;
+    }
+    // Лишено для сумісності зі старим кодом і тестами: те саме, що й walkerVsCars, але без повернення опори
+    function pushWalkerOutOfCars(w, cars) { walkerVsCars(w, cars); }
+
+    // Персонаж, що стоїть на машині, їде разом із нею: його локальна позиція (w.cl) переноситься на поточне положення машини
+    function carryWalker(w, cars) {
+        if (!w.ckey || !w.cl || !cars) { w.ckey = null; return; }
+        var car = null;
+        for (var i = 0; i < cars.length; i++) if (cars[i] && cars[i].key === w.ckey) { car = cars[i]; break; }
+        if (!car || !isNum(car.x) || !isNum(car.z)) { w.ckey = null; return; }
+        carRot(car, _wR);
+        rotV(_wR, w.cl[0], w.cl[1], w.cl[2], _wv);
+        w.x = car.x + _wv[0]; w.y = (isNum(car.y) ? car.y : 0) + _wv[1]; w.z = car.z + _wv[2];
+        if (isNum(car.ry) && isNum(w.cyaw)) w.ry += angDiff(0, car.ry - w.cyaw);   // персонаж повертається разом з машиною
+        w.cyaw = isNum(car.ry) ? car.ry : w.cyaw;
     }
 
     // input: { mx, mz } — напрямок руху у світі (довжина 0..1), jump — чи тримають стрибок; cars — машини, крізь які не пройти
@@ -239,6 +290,7 @@
             var stp = Math.min(el, rate * dt);
             w.vx += ex / el * stp; w.vz += ez / el * stp;
         }
+        carryWalker(w, cars);                               // стоїть на машині -> їде разом із нею
         var dx = w.vx * dt, dz = w.vz * dt;
         var gliding = dx * dx + dz * dz > 1e-8;
         var startX = w.x, startZ = w.z;
@@ -265,16 +317,19 @@
             w.x = c.x; w.z = c.z;
             var o = World.resolveObstacles(w.x, w.z, WALK.radius, w.y);
             w.x = o.x; w.z = o.z;
-            pushWalkerOutOfCars(w, cars);
         }
 
         // Стрибок (поки кнопку тримають — стрибає знову, як у Roblox)
         if (input.jump && w.onGround) {
             w.vy = WALK.jump;
             w.onGround = false;
+            w.ckey = null;                                   // стрибок — зіскакуємо з машини
         }
 
-        var ground = World.heightAt(w.x, w.z);
+        // Борти машин (хітбокс нахилений разом з кузовом) і опора на даху/капоті
+        var sup = walkerVsCars(w, cars);
+        var ground = World.heightAt(w.x, w.z), onCar = null;
+        if (sup && sup.y > ground && w.vy <= 0.01) { ground = sup.y; onCar = sup.car; }
         if (w.onGround) {
             if (w.y - ground <= WALK.snapDown && w.vy <= 0) {
                 w.y = ground; // іде по землі або сходить схилом
@@ -291,6 +346,12 @@
                 w.onGround = true;
             }
         }
+        // Запам'ятовуємо місце на машині (в її системі координат), щоб на наступному кроці їхати разом із нею
+        if (w.onGround && onCar && onCar.key !== undefined && onCar.key !== null) {
+            carRot(onCar, _wR);
+            unrotV(_wR, w.x - onCar.x, w.y - (isNum(onCar.y) ? onCar.y : 0), w.z - onCar.z, _wv);
+            w.ckey = onCar.key; w.cl = [_wv[0], _wv[1], _wv[2]]; w.cyaw = isNum(onCar.ry) ? onCar.ry : 0;
+        } else { w.ckey = null; }
 
         // Падіння за межі: повертаємо на майданчик
         if (w.y < World.CFG.killY || !isNum(w.x) || !isNum(w.y) || !isNum(w.z)) {
@@ -1584,7 +1645,7 @@
     return {
         S: S, G: G, STEP: STEP, WALK: WALK, CARS: CARS, CAR_TYPES: CAR_TYPES, CAR: CAR, STUD_TO_KMH: STUD_TO_KMH,
         PART_BITS: PART_BITS, PART_NAMES: PART_NAMES, WHEEL_BIT0: WHEEL_BIT0,
-        createWalker: createWalker, stepWalker: stepWalker,
+        createWalker: createWalker, stepWalker: stepWalker, walkerVsCars: walkerVsCars, carRot: carRot, carTopY: carTopY, carPlaneY: carPlaneY,
         createCar: createCar, stepCar: stepCar, resetCar: resetCar, flipCar: flipCar, placeCar: placeCar, groundSample: groundSample,
         collideCars: collideCars, overlapCars: overlapCars, overlapBoxes: overlapBoxes,
         kmh: kmh, gearOf: gearOf, spawnSpot: spawnSpot, stepMany: stepMany, angDiff: angDiff,
