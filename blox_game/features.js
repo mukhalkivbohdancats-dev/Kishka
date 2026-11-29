@@ -1,5 +1,7 @@
 // =====================================================================
 // KishkaBlox — нові ігрові можливості (клієнт): чат, кодові двері й червона кнопка, HP і смерть, ядерна подія зі сиренами й вибухом.
+// 27.11.2026: усе спільне (двері, запуск бомби, відлік, вибух) іде ЧЕРЕЗ СЕРВЕР і бачиться ВСІМА в кімнаті; з камери бомби гравця не виганяють;
+// усередині камери є зелена кнопка «Відчинити двері»; після вибуху обвалюється місто; гірка й бункер не темніють.
 // Підключається з game.js: KishkaFeatures.create(ctx) -> api. Усе, що потребує змінних game.js, приходить через ctx.
 //
 // ctx: { World, Phys, Models, Structures, Nuke, M, I18, $, toast, nowMs, standalone,
@@ -105,14 +107,7 @@
 
         // ============================================================ КОДОВІ ДВЕРІ НА ВЕРШИНІ
         var door = { start: -1e9, until: -1e9 };               // за годинником пристрою
-        var DOOR_ANIM = 900;
-        function codeDoorFrac() {
-            var t = wallNow();
-            if (t < door.start) return 0;
-            var up = smooth((t - door.start) / DOOR_ANIM);
-            if (t < door.until) return up;
-            return up * (1 - smooth((t - door.until) / DOOR_ANIM));
-        }
+        function codeDoorFrac() { return Nuke.codeDoorFrac(wallNow(), door.start, door.until); }
         function onDoor(data) {
             var lag = isFinite(+data.now) ? clamp(serverNowMs() - +data.now, 0, 2500) : 0;
             door.start = wallNow() - lag;
@@ -206,11 +201,32 @@
             if (!ctx.nativeRpc) { startNuke(wallNow(), wallNow()); return; }       // автономний режим: запускаємо локально
             rpc('blox_nuke_launch', {}, done);
         }
+        // Зсередини камери: зелена кнопка на внутрішній стороні передньої стіни відчиняє двері (так нікого не «замикає» всередині)
+        function nearExit(w) {
+            var e = S.exitBtn;
+            return World.inChamber(w.x, w.y, w.z) && distXZ(w.x, w.z, e.x, e.z) < 9;
+        }
+        var openBusy = false;
+        function openFromInside() {
+            if (openBusy) return;
+            openBusy = true;
+            var done = function (res) {
+                openBusy = false;
+                if (res && res.success) return;
+                ctx.toast(T(res && res.code === 'rate' ? 'chat_rate' : 'chat_fail'));
+            };
+            if (!ctx.nativeRpc) { door.start = wallNow(); door.until = door.start + 5000; done({ success: true }); return; }   // автономний режим
+            rpc('blox_door_open', {}, function (res) {
+                if (res && res.success && !(door.until > wallNow())) { door.start = wallNow(); door.until = door.start + (res.openMs || 5000); }   // якщо подія blox_door запізнюється
+                done(res);
+            });
+        }
         function initUse() {
             var b = $('useBtn');
             b.addEventListener('click', function () {
                 if (useCtx === 'launch') launch();
                 else if (useCtx === 'keypad') kpOpen();
+                else if (useCtx === 'exit') openFromInside();
             });
             b.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
         }
@@ -218,13 +234,15 @@
             var me = ctx.me(), w = me.walker, b = $('useBtn'), want = null;
             if (w && !me.driving && !dead && !inputLocked() && nuke.t0 === null) {
                 if (nearButton(w)) want = 'launch';
+                else if (nearExit(w)) want = 'exit';
                 else if (nearKeypad(w)) want = 'keypad';
             }
             if (want !== useCtx) {
                 useCtx = want;
                 b.classList.toggle('show', !!want);
                 b.classList.toggle('red', want === 'launch');
-                if (want) $('useTxt').textContent = T(want === 'launch' ? 'use_launch' : 'use_code');
+                b.classList.toggle('grn', want === 'exit');
+                if (want) $('useTxt').textContent = T(want === 'launch' ? 'use_launch' : (want === 'exit' ? 'use_open' : 'use_code'));
             }
             if (kp.open && (!w || me.driving || distXZ(w.x, w.z, S.keypad.x, S.keypad.z) > 30)) kpClose();
         }
@@ -314,6 +332,7 @@
             World.setLid(0); World.setDoor('summit', codeDoorFrac()); World.setDoor('bunker', 1);
             burnTint = null; ctx.setBurn(0); ctx.setTint(null);
             World.setBombSolid(true);
+            World.setCityCollapse(0);
             sirenStop(true);
             burntCars = {};
             hideBanner();
@@ -381,6 +400,7 @@
             World.setBombSolid(ms < NT.shotB);
             World.setDoor('summit', Math.max(snap.summitDoor, codeDoorFrac()));
             World.setDoor('bunker', snap.bunkerDoor);
+            World.setCityCollapse(snap.city);
             if (snap.countdown !== null) showBanner(snap.countdown); else hideBanner();
             if (!nuke.impacted && ms >= NT.impact) onImpact();
             // згорілий світ: плавно темнішає за 2 с після вибуху й так само світлішає в кінці
@@ -562,14 +582,14 @@
             R.checker(false);
             var summitNear = Math.abs(eye.x - S.x0) < 2600 && Math.abs(eye.y - S.top) < 600;
             if (summitNear) {
-                R.draw(meshes.summit, I(), burnTint, 1, 0);
+                R.draw(meshes.summit, I(), null, 1, 0);
                 var ang = smooth(World.SUMMIT.lid) * 1.95;
                 M.ident(mat); M.translate(mat, S.ch.x0, S.top + S.h, 0); M.rotateZ(mat, ang);
-                R.draw(meshes.lidF, mat, burnTint, 1, 0);
+                R.draw(meshes.lidF, mat, null, 1, 0);
                 M.ident(mat); M.translate(mat, S.ch.x1, S.top + S.h, 0); M.rotateZ(mat, -ang);
-                R.draw(meshes.lidB, mat, burnTint, 1, 0);
+                R.draw(meshes.lidB, mat, null, 1, 0);
                 M.ident(mat); M.translate(mat, 0, S.open * S.door.h, 0);
-                R.draw(meshes.sdoor, mat, burnTint, 1, 0.3);
+                R.draw(meshes.sdoor, mat, null, 1, 0.3);
                 var pushed = 0;
                 M.ident(mat); M.translate(mat, S.button.x, S.top + S.button.h + 0.15 - pushed, S.button.z);
                 R.draw(meshes.button, mat, [1.25, 1.1, 1.1], 1, 0.6);
@@ -579,9 +599,9 @@
             }
             // бункер і сирени — навколо майданчика
             if (Math.abs(eye.x) < 3000 && Math.abs(eye.z) < 3000 && eye.y < 700) {
-                R.draw(meshes.bunker, I(), burnTint, 1, 0);
+                R.draw(meshes.bunker, I(), null, 1, 0);
                 M.ident(mat); M.translate(mat, 0, -BK.doorH * (1 - BK.open), 0);
-                R.draw(meshes.bdoor, mat, burnTint, 1, 0.3);
+                R.draw(meshes.bdoor, mat, null, 1, 0.3);
                 var burned = nuke.t0 !== null && ms >= NT.impact;
                 for (i = 0; i < World.SIRENS.length; i++) {
                     var s = World.SIRENS[i], gy = World.groundHeight(s.x, s.z);
@@ -596,10 +616,20 @@
             // місто: вікна малює шейдер
             var C = World.CITY;
             if (Math.abs(eye.x - C.cx) < 1900 && Math.abs(eye.z - C.cz) < 1900) {
-                R.windows(true, C.lobby + 2);
-                R.draw(meshes.cityF, I(), burnTint, 1, 0.15);
-                R.windows(false);
-                R.draw(meshes.cityD, I(), burnTint, 1, 0.1);
+                var ck = World.getCityCollapse();
+                if (ck > 0.001) {
+                    // будинки осідають до купи руїн: стискаємо по висоті від землі й трохи тремтимо, поки падають
+                    var sy = 1 - 0.96 * ck, jig = ck < 0.98 ? Math.sin(wallNow() * 0.05) * 1.2 * (1 - ck) * ck * 4 : 0;
+                    M.ident(mat); M.translate(mat, jig, 0, 0); M.scale(mat, 1, sy, 1);
+                    R.windows(false);
+                    R.draw(meshes.cityF, mat, [0.32, 0.3, 0.3], 1, 0.05);
+                    R.draw(meshes.cityD, mat, [0.28, 0.27, 0.27], 1, 0.05);
+                } else {
+                    R.windows(true, C.lobby + 2);
+                    R.draw(meshes.cityF, I(), burnTint, 1, 0.15);
+                    R.windows(false);
+                    R.draw(meshes.cityD, I(), burnTint, 1, 0.1);
+                }
             }
             // бомба, що летить до майданчика, — без туману, щоб її було видно здалеку
             if (nuke.t0 !== null && ms >= NT.countEnd && ms < NT.impact) {
@@ -633,6 +663,16 @@
             }
             var capH = 20 + 11 * 24 * Math.pow(Math.min(t, 18) / 18, 0.6);
             drawSphere(0, capH + 18, 0, 46 + Math.min(t, 18) * 4, [0.3, 0.26, 0.24], clamp(0.85 - t / 60, 0.2, 0.85), false);
+            // хмара пилу й диму над містом, що обвалюється (видно здалеку)
+            var CT = World.CITY;
+            if (t < 40) {
+                var dustA = clamp(0.7 - t / 60, 0.12, 0.7) * Math.min(1, t / 1.5);
+                for (var dk = 0; dk < 14; dk++) {
+                    var da = dk * 2.399, dr = (dk % 5) * 150 + 40;
+                    var dh = 20 + Math.min(t, 14) * 14 * (0.5 + (dk % 3) * 0.3);
+                    drawSphere(CT.cx + Math.cos(da) * dr, dh, CT.cz + Math.sin(da) * dr, 130 + (dk % 4) * 40 + Math.min(t, 20) * 9, [0.34, 0.31, 0.29], dustA, false);
+                }
+            }
             // ударна хвиля по землі
             if (fb.ringA > 0.01) {
                 M.ident(mat); M.translate(mat, 0, World.heightAt(0, 0) + 0.4, 0); M.scale(mat, fb.ring, 1, fb.ring);
@@ -651,6 +691,7 @@
             else if (name === 'blox_door') { if (isFinite(+d.now)) syncClock(d.now); onDoor(d); }
             else if (name === 'blox_nuke') {
                 if (d.state === 'launch') startNuke(d.t0, d.now);
+                else if (d.state === 'sync') { if (isFinite(+d.now)) syncClock(d.now); if (nuke.t0 === null && isFinite(+d.t0)) startNuke(d.t0, d.now); }   // нагадування від сервера: хто пропустив запуск, приєднується
                 else if (d.state === 'reset') endNuke();
             }
         }
@@ -665,7 +706,6 @@
         }
 
         // ============================================================ КАДР
-        var ejectCooldown = 0;
         function update(dt) {
             if (!chat.el) return;
             var me = ctx.me(), w = me.walker;
@@ -680,22 +720,7 @@
             }
             renderHp();
             updateUse();
-            // двері зачинились, а хтось лишився в камері: виштовхуємо назовні (інакше він застряг би без коду)
-            ejectCooldown -= dt;
-            if (ejectCooldown <= 0 && nuke.t0 === null && World.getDoor('summit') < 0.05) {
-                if (w && World.inChamber(w.x, w.y, w.z) && !me.driving) {
-                    var ex = World.summitExit();
-                    ctx.teleport(ex.x, ex.y, ex.z, -Math.PI / 2);
-                    ejectCooldown = 1;
-                }
-                var car = me.car;
-                if (car && World.inChamber(car.x, car.y, car.z)) {
-                    var ex2 = World.summitExit();
-                    car.x = ex2.x - 12; car.z = 0; car.y = ex2.y + 1; car.vx = car.vy = car.vz = 0; car.wx = car.wy = car.wz = 0;
-                    if (Phys.syncCOM) Phys.syncCOM(car, Phys.CARS[car.type]);
-                    ejectCooldown = 1;
-                }
-            }
+            // Гравця з камери бомби НЕ виганяємо: якщо двері зачинились, він натискає зелену кнопку «Відчинити двері» всередині.
         }
 
         function init() {
@@ -708,6 +733,7 @@
             inputLocked: inputLocked, deadPose: deadPose, isDead: isDead, onCarEvents: onCarEvents, respawnByMenu: respawnByMenu,
             onServerEvent: onServerEvent, onJoin: onJoin, rpcResult: rpcResult, isBurnt: isBurnt, chatToggle: chatToggle,
             // для тестів
+            applyDoorsNow: function () { World.setDoor('summit', Math.max(codeDoorFrac(), nuke.t0 === null ? 0 : Nuke.summitDoorOpen(nukeMs()))); World.setDoor('bunker', nuke.t0 === null ? 1 : Nuke.bunkerDoorOpen(nukeMs())); },
             _hp: function () { return hp; }, _damage: damage, _crashDamage: crashDamage, _kpPress: kpPress, _state: function () { return { dead: dead, nuke: nuke, hp: hp }; }
         };
     }
