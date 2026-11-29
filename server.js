@@ -8,6 +8,17 @@ const https = require('https');
 
 const app = express();
 const server = http.createServer(app);
+
+// CORS для ВЕБ-ВЕРСІЇ Kishka Messenger (сторінка на https://kishka-messenger.github.io звертається до цього сервера з браузера):
+// читання /media/..., /gemini-image/..., /api/user/... і завантаження файлів POST /upload (заголовок X-Kishka-Email). Куки не використовуються.
+app.use((req, res, next) => {
+    res.set('Access-Control-Allow-Origin', '*');
+    res.set('Access-Control-Allow-Methods', 'GET, HEAD, POST, OPTIONS');
+    res.set('Access-Control-Allow-Headers', 'Content-Type, X-Kishka-Email, Range');
+    res.set('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    next();
+});
 const io = new Server(server, {
     cors: {
         origin: "*",
