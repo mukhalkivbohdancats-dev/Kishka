@@ -9,10 +9,12 @@
 //  16 .. 30 с   «C»: камера збоку — бомба вилітає з коробки й іде геть у бік майданчика (кінець анімації: 30 с)
 //  30 .. 89 с   відлік: напис «NUKE WAS LAUNCHED, ENTER THE BUNKER.» і 59S -> 0; усі біжать у бункер
 //  89 .. 92 с   метал дверей бункера закривається (відлік дійшов до нуля, написи зникають)
-//  89 ..103 с   «D»: бомба, що піднялась, летить до круглого майданчика, повертає й падає на нього
-//  103 с        ВИБУХ: усе поза бункером горить; машини поза бункером підлітають на 1-50 студів, гравці поза бункером гинуть
-// 103 ..107 с   сирени затихають (вони вже впали)
-// 103 ..193 с   світ згорілий; потім усе повертається як було (двері бункера знову відчиняються, бомба знову в коробці)
+//  89 .. 98 с   «D»: бомба, що піднялась, летить до круглого майданчика, повертає й падає на нього
+//  98 с         ВИБУХ: усе поза бункером горить; машини поза бункером підлітають на 1-50 студів, гравці поза бункером гинуть;
+//               МІСТО обвалюється (7 с); гірка (підйом) і бункер не руйнуються й не темніють
+//  92 .. 102 с  двері бункера стоять зачинені рівно 10 с ПІСЛЯ ЗАКРИТТЯ (T.bunkerClosedMs), потім 2.5 с відчиняються
+// 98 .. 102 с   сирени затихають (вони вже впали)
+//  98 .. 188 с  світ згорілий, місто в руїнах; потім усе повертається як було (бомба знову в коробці, місто відбудоване)
 //
 // Усі числа нижче — в одному місці: змінюйте тут, і сервер, і гра підхоплять.
 // =====================================================================
@@ -29,15 +31,20 @@
         shotC: 16000,            // початок бокового кадру
         cinemaEnd: 30000,        // кінець анімації; з цього моменту видно напис і відлік
         countdownS: 59,          // відлік у секундах: 59 -> 0
-        doorsClose: 3000,        // скільки секунд зачиняються двері бункера
-        inboundMs: 14000,        // анімація «бомба прилетіла»
+        doorsClose: 3000,        // скільки мс зачиняються двері бункера
+        bunkerClosedMs: 10000,   // двері бункера стоять зачиненими рівно стільки мс ПІСЛЯ ЗАКРИТТЯ, потім відчиняються
+        doorsOpen: 2500,         // скільки мс двері бункера відчиняються
+        cityFallMs: 7000,        // за скільки мс місто обвалюється після вибуху
+        inboundMs: 9000,         // анімація «бомба прилетіла» (вибух стається, поки двері ще зачинені)
         sirenFade: 4000,         // сирени затихають після вибуху
         burnMs: 90000            // скільки світ лишається згорілим
     };
     T.countEnd = T.cinemaEnd + T.countdownS * 1000;       // 89 000: відлік дійшов до нуля
-    T.impact = T.countEnd + T.inboundMs;                  // 103 000: вибух
+    T.impact = T.countEnd + T.inboundMs;                  // 98 000: вибух
+    T.bunkerClosedAt = T.countEnd + T.doorsClose;         // 92 000: двері бункера зачинились
+    T.bunkerOpenAt = T.bunkerClosedAt + T.bunkerClosedMs; // 102 000: рівно через 10 с після закриття двері починають відчинятися
     T.sirenEnd = T.impact + T.sirenFade;
-    T.total = T.impact + T.burnMs;                        // 193 000: усе повертається як було
+    T.total = T.impact + T.burnMs;                        // 188 000: усе повертається як було
 
     function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
     function smooth(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
@@ -68,11 +75,30 @@
         return smooth((ms - T.doorOpenAt) / 1500);
     }
 
-    // Двері бункера: 1 — відкриті; зачиняються за T.doorsClose, коли відлік дійшов до нуля
+    // Двері бункера: 1 — відкриті. Зачиняються за T.doorsClose, коли відлік дійшов до нуля, стоять зачиненими
+    // T.bunkerClosedMs (10 с) після закриття, потім за T.doorsOpen відчиняються й лишаються відчиненими.
     function bunkerDoorOpen(ms) {
         if (ms < T.countEnd) return 1;
-        if (ms >= T.total) return 1;
-        return 1 - smooth((ms - T.countEnd) / T.doorsClose);
+        if (ms < T.bunkerClosedAt) return 1 - smooth((ms - T.countEnd) / T.doorsClose);
+        if (ms < T.bunkerOpenAt) return 0;
+        return smooth((ms - T.bunkerOpenAt) / T.doorsOpen);
+    }
+
+    // Місто: 0 — ціле, 1 — зруйноване. Обвалюється за cityFallMs після вибуху; в кінці події відбудовується за 4 с.
+    function cityCollapse(ms) {
+        if (!(ms >= T.impact)) return 0;
+        var down = smooth((ms - T.impact) / T.cityFallMs);
+        var up = smooth((ms - (T.total - 4000)) / 4000);
+        return clamp(down * (1 - up), 0, 1);
+    }
+
+    // Двері кодової коробки на вершині: код відчиняє їх на openMs (анімація animMs вгору й униз). start/until — мс на одному годиннику.
+    var DOOR_ANIM = 900;
+    function codeDoorFrac(now, start, until) {
+        if (now < start) return 0;
+        var up = smooth((now - start) / DOOR_ANIM);
+        if (now < until) return up;
+        return up * (1 - smooth((now - until) / DOOR_ANIM));
     }
 
     // ---------------------------------------------------------------- бомба
@@ -185,19 +211,20 @@
         return { dist: d, dx: Math.cos(base + jitter) * d, dz: Math.sin(base + jitter) * d };
     }
 
-    // Чи цей гравець/машина у безпеці: усередині бункера (поки двері ще не зачинились чи вже зачинені)
+    // Чи цей гравець/машина у безпеці: усередині бункера (двері відчинені чи зачинені — однаково)
     function safe(x, y, z) { return World.inBunker(x, y, z); }
 
     // Повний знімок стану для клієнта за часом від запуску
     function snapshot(ms) {
         return {
-            ms: ms, phase: phase(ms), countdown: countdownShown(ms), lid: lidOpen(ms), summitDoor: summitDoorOpen(ms), bunkerDoor: bunkerDoorOpen(ms),
+            ms: ms, phase: phase(ms), countdown: countdownShown(ms), lid: lidOpen(ms), summitDoor: summitDoorOpen(ms), bunkerDoor: bunkerDoorOpen(ms), city: cityCollapse(ms),
             sirens: ms >= 0 && ms < T.sirenEnd, burned: ms >= T.impact && ms < T.total, bomb: bombPose(ms), inbound: inboundPose(ms)
         };
     }
 
     return {
         T: T, phase: phase, countdownShown: countdownShown, lidOpen: lidOpen, summitDoorOpen: summitDoorOpen, bunkerDoorOpen: bunkerDoorOpen,
+        cityCollapse: cityCollapse, codeDoorFrac: codeDoorFrac, DOOR_ANIM: DOOR_ANIM,
         bombPose: bombPose, inboundPose: inboundPose, cinemaCamera: cinemaCamera, inboundCamera: inboundCamera, fireball: fireball, flash: flash,
         carThrow: carThrow, safe: safe, snapshot: snapshot, BLAST_R: BLAST_R, INBOUND_EYE: INBOUND_EYE, summitBombRest: summitBombRest
     };
