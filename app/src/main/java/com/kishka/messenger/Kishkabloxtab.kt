@@ -497,7 +497,8 @@ object BloxAuth {
         main.postDelayed(timeout, REQUEST_TIMEOUT_MS)
         try {
             payload.put("email", email)
-            val socket = KishkaManager.getSocket()
+            BloxNet.identifyAs(email)   // окремий сервіс KishkaBlox має знати, чий це акаунт Kishka
+            val socket = BloxNet.socket()
             if (!socket.connected()) socket.connect()
             socket.emit(event, payload, Ack { args ->
                 val res = args.firstOrNull() as? JSONObject
@@ -662,11 +663,11 @@ fun KishkabloxTab(lang: String, email: String, displayName: String, avatarUrl: S
 private fun KishkabloxMain(lang: String, email: String, displayName: String, avatarUrl: String) {
     val context = LocalContext.current
 
-    LaunchedEffect(email) { BloxAuth.open(context, email) }
+    LaunchedEffect(email) { BloxNet.identifyAs(email); BloxAuth.open(context, email) }
 
     // Сервер повідомляє, коли змінились друзі/запити/вхід (в тому числі на іншому пристрої цього акаунта)
     DisposableEffect(email) {
-        val socket = KishkaManager.getSocket()
+        val socket = BloxNet.socket()
         val handler = Handler(Looper.getMainLooper())
         val listener = Emitter.Listener { handler.post { BloxAuth.refresh(context) } }
         socket.on("blox_update", listener)
