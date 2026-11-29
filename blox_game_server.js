@@ -29,12 +29,15 @@
 //        повідомлення в чат гри (один спільний чат «Here»): до 160 символів, не частіше ~1.7/с і 10 за 20 с.
 //   blox_door_code   { code }                           + ack -> { success:true, openMs } | { success:false, code }   code: not_in_game | bad_code | rate
 //        код дверей коробки на вершині гірки. Правильний код (на сервері, змінна BLOX_DOOR_CODE) відчиняє двері на 5 с для всіх.
-//   blox_nuke_launch {}                                 + ack -> { success:true, t0 } | { success:false, code }   code: not_in_game | door_closed | too_far | busy
-//        червона кнопка всередині коробки. Запускає ядерну подію для всього сервера (таймлайн — blox_game/nuke.js).
+//   blox_door_open  {}                                  + ack -> { success:true, openMs } | { success:false, code }   code: not_in_game | not_inside | rate
+//        зелена кнопка «Відчинити двері» ЗСЕРЕДИНИ камери бомби (27.11.2026): відчиняє двері на 5 с для всіх; нікого не виганяють.
+//   blox_nuke_launch {}                                 + ack -> { success:true, t0 } | { success:false, code }   code: not_in_game | too_far | busy
+//        червона кнопка всередині коробки. Запускає ядерну подію для ВСЬОГО сервера (таймлайн — blox_game/nuke.js).
+//        Двері відчиняти для запуску не треба: хто стоїть біля кнопки, той уже всередині.
 // ---------- Події сервер -> клієнт ----------
 //   blox_chat_msg    { id, nick, text, t }                  нове повідомлення в чаті (отримують усі в кімнаті, і автор)
 //   blox_door        { open:true, now, openMs }             двері на вершині відчинено на openMs мс
-//   blox_nuke        { state:'launch'|'reset', t0, now }    запуск (t0 — час сервера в мс) або скидання світу в початковий стан
+//   blox_nuke        { state:'launch'|'sync'|'reset', t0, now }   запуск (t0 — час сервера в мс), нагадування кожні 4 с (для тих, хто пропустив запуск) або скидання світу
 //   blox_game_roster { game, count, players:[{id,nick}] }   повний список гравців кімнати (кількість = довжина списку)
 //   blox_game_tick   [[id, x, y, z, ry, a, d], ...]         лише ті, хто змінився за останні 100 мс (10 разів на секунду)
 //   blox_game_cars   { game, count, cars:[{id, cid, type, x, y, z, ry, kmh}] }   ПОВНИЙ список машин (id — власник; cid — номер створення)
@@ -51,8 +54,12 @@
 // =====================================================================
 
 // Таймлайн ядерної події й координати споруд — з тих самих файлів, що й у грі (blox_game/). Якщо їх немає, ядерна подія вимкнена, решта працює.
-let Nuke = null, GameWorld = null;
+let Nuke = null, GameWorld = null, GamePhys = null;
 try { GameWorld = require('./blox_game/world.js'); Nuke = require('./blox_game/nuke.js'); } catch (e) { /* ядерна подія недоступна */ }
+try { GamePhys = require('./blox_game/physics.js'); } catch (e) { /* без фізики — використовуємо таблицю розмірів нижче */ }
+// Габарити машин (довжина, ширина, висота) для перевірки «машину не можна поставити крізь двері»
+const CAR_DIMS = { sedan: { len: 11, wid: 5.0, height: 3.95 }, van: { len: 12, wid: 5.2, height: 5.1 }, truck: { len: 16, wid: 5.6, height: 7.5 } };
+function carDims(type) { return (GamePhys && GamePhys.CARS && GamePhys.CARS[type]) || CAR_DIMS[type] || CAR_DIMS.sedan; }
 const DOOR_CODE = String(process.env.BLOX_DOOR_CODE || '1620').replace(/[^0-9]/g, '').slice(0, 12) || '1620';
 const DOOR_OPEN_MS = 5000;                           // двері коробки відчинені 5 секунд, потім зачиняються самі
 const CHAT_MAX = 160;                                // символів у повідомленні чату
@@ -65,7 +72,7 @@ const MAX_PLAYERS = 50;
 const TICK_MS = 100;                                // частота розсилки станів (10 Гц)
 const BOUND_XZ = 17700;                             // світ — коло радіуса 17500 (world.js limitR; площа в 50 разів більша за версію з радіусом 2480), запас на край
 const BOUND_Y_MIN = -90;                             // долини й чаші рельєфу йдуть нижче нуля
-const BOUND_Y_MAX = 3900;                            // верх гірки 3100 студів + коробка 38 + запас на польоти з гірки (гори по краю карти нижчі)
+const BOUND_Y_MAX = 1300;                            // верх гірки 505 студів + коробка 38 + запас на польоти з гірки (гір на карті більше немає)
 const RATE_BURST = 30;                              // ведро: сплеск пакетів
 const RATE_PER_SEC = 20;                            // ведро: сталий темп (клієнт надсилає ~11/с)
 const STALE_MS = 60 * 1000;                         // жодного пакета стану 60 с -> гравець виходить із гри
@@ -144,7 +151,9 @@ function sanitizeState(d) {
         car = sanitizeCar(d.c);
         if (!car) return null;
     }
-    return { x: round2(d.x), y: round2(d.y), z: round2(d.z), ry: round2(wrapAngle(d.ry)), a, d: dr, c: car };
+    const out = { x: round2(d.x), y: round2(d.y), z: round2(d.z), ry: round2(wrapAngle(d.ry)), a, d: dr, c: car };
+    if (d.r === 1) out.r = 1;                              // 27.11.2026: персонаж стоїть на даху/капоті машини й їде разом із нею (швидкість як у машини)
+    return out;
 }
 
 function cleanEmail(value) {
@@ -193,7 +202,7 @@ function createBloxGame(options) {
     function getRoom(game) {
         let r = rooms.get(game);
         if (!r) {
-            r = { players: new Map(), byEmail: new Map(), reserved: new Map(), nextId: 1, timer: null, chat: [], doorUntil: 0, nuke: null, nukeTimer: null, nukeEndedAt: -1e9 };
+            r = { players: new Map(), byEmail: new Map(), reserved: new Map(), nextId: 1, timer: null, chat: [], doorStart: 0, doorUntil: 0, nuke: null, nukeTimer: null, nukeSync: null, nukeEndedAt: -1e9 };
             rooms.set(game, r);
         }
         return r;
@@ -461,10 +470,51 @@ function createBloxGame(options) {
             return carAck(ack, { success: false, code: 'bad_code' });
         }
         p.codeFails = [];
-        room.doorUntil = t + DOOR_OPEN_MS;
-        log.log('[blox-game] двері коробки відчинено: id=' + p.id + ' нік=' + logNick(p.nick));
-        io.to(roomName(m.game)).emit('blox_door', { open: true, now: t, openMs: DOOR_OPEN_MS });
+        openSummitDoor(m.game, room, t);
+        log.log('[blox-game] двері коробки відчинено кодом: id=' + p.id + ' нік=' + logNick(p.nick));
         carAck(ack, { success: true, openMs: DOOR_OPEN_MS });
+    }
+
+    // Двері коробки відчиняються для ВСІХ у кімнаті (подія blox_door) на DOOR_OPEN_MS
+    function openSummitDoor(game, room, t) {
+        room.doorStart = t;
+        room.doorUntil = t + DOOR_OPEN_MS;
+        io.to(roomName(game)).emit('blox_door', { open: true, now: t, openMs: DOOR_OPEN_MS });
+    }
+
+    // Гравець біля зеленої кнопки всередині камери? (позиція з останнього стану, із запасом на інтернет)
+    function nearExitButton(p) {
+        if (!GameWorld) return true;
+        const S = GameWorld.SUMMIT, e = S.exitBtn;
+        return Math.abs(p.x - e.x) < 45 && Math.abs(p.z - e.z) < 45 && p.y > S.top - 30 && p.y < S.top + 60;
+    }
+
+    // Зелена кнопка зсередини камери: відчиняє двері для всіх (так, ніхто не лишається замкненим у камері бомби)
+    function handleDoorOpenInside(socket, ack) {
+        const ctx = playerOf(socket);
+        if (!ctx) return carAck(ack, { success: false, code: 'not_in_game' });
+        const { m, room, p } = ctx;
+        const t = now();
+        if (p.openInsideAt && t - p.openInsideAt < 700) return carAck(ack, { success: false, code: 'rate' });
+        if (!nearExitButton(p)) return carAck(ack, { success: false, code: 'not_inside' });
+        p.openInsideAt = t;
+        openSummitDoor(m.game, room, t);
+        log.log('[blox-game] двері коробки відчинено зсередини: id=' + p.id + ' нік=' + logNick(p.nick));
+        carAck(ack, { success: true, openMs: DOOR_OPEN_MS });
+    }
+
+    // Поточний стан дверей на сервері (за тими самими формулами, що й у клієнта): 0 — зачинені, 1 — відчинені
+    function applyDoorState(room) {
+        if (!GameWorld || !Nuke) return;
+        const t = now();
+        let summit = Nuke.codeDoorFrac(t, room.doorStart || 0, room.doorUntil || 0), bunker = 1;
+        if (room.nuke) {
+            const ms = t - room.nuke.t0;
+            summit = Math.max(summit, Nuke.summitDoorOpen(ms));
+            bunker = Nuke.bunkerDoorOpen(ms);
+        }
+        GameWorld.setDoor('summit', summit);
+        GameWorld.setDoor('bunker', bunker);
     }
 
     // Гравець біля червоної кнопки? Позицію бере з останнього стану, який надіслав клієнт (із запасом на інтернет)
@@ -481,10 +531,18 @@ function createBloxGame(options) {
         if (room.nukeTimer) clearTimeout(room.nukeTimer);
         room.nukeTimer = setTimeout(() => resetNuke(game, room, 'час вичерпано'), Nuke.T.total + 500);
         if (room.nukeTimer.unref) room.nukeTimer.unref();
+        // Нагадування кожні 4 с: хто пропустив подію запуску (слабкий інтернет, перепідключення), все одно побачить вибух разом з усіма
+        if (room.nukeSync) clearInterval(room.nukeSync);
+        room.nukeSync = setInterval(() => {
+            if (!room.nuke) return;
+            io.to(roomName(game)).emit('blox_nuke', { state: 'sync', t0: room.nuke.t0, now: now() });
+        }, 4000);
+        if (room.nukeSync.unref) room.nukeSync.unref();
     }
 
     function resetNuke(game, room, why) {
         if (room.nukeTimer) { clearTimeout(room.nukeTimer); room.nukeTimer = null; }
+        if (room.nukeSync) { clearInterval(room.nukeSync); room.nukeSync = null; }
         if (!room.nuke) return;
         room.nuke = null;
         room.nukeEndedAt = now();
@@ -500,7 +558,6 @@ function createBloxGame(options) {
         if (!Nuke) return carAck(ack, { success: false, code: 'busy' });
         const t = now();
         if (room.nuke || t - room.nukeEndedAt < 8000) return carAck(ack, { success: false, code: 'busy' });
-        if (t > room.doorUntil + 4000) return carAck(ack, { success: false, code: 'door_closed' });
         if (!nearButton(p)) return carAck(ack, { success: false, code: 'too_far' });
         log.warn('[blox-game] ЗАПУСК ЯДЕРНОЇ БОМБИ: id=' + p.id + ' нік=' + logNick(p.nick));
         startNuke(m.game, room, p.nick);
@@ -552,7 +609,7 @@ function createBloxGame(options) {
         // Правдоподібність руху: за час між пакетами не можна подолати більше, ніж дозволяє швидкість. Інакше — підроблена
         // або зіпсована координата: пакет відкидаємо, позиція лишається попередньою (кілька підряд — приймаємо нове місце).
         const dtSec = Math.max(0.1, Math.min(2, (t - (p.lastMoveAt || t)) / 1000));
-        const maxMove = (d === 1 ? MAX_DRIVE_SPEED : MAX_WALK_SPEED) * dtSec + JUMP_SLACK;
+        const maxMove = (d === 1 || s.r === 1 ? MAX_DRIVE_SPEED : MAX_WALK_SPEED) * dtSec + JUMP_SLACK;
         const moved = Math.hypot(s.x - p.x, s.z - p.z);
         if (motionCheck && !p.allowJump && moved > maxMove) {
             p.jumpRejects = (p.jumpRejects || 0) + 1;
@@ -632,6 +689,15 @@ function createBloxGame(options) {
         if (Math.sqrt(dx * dx + dz * dz) > CAR_SPAWN_MAX_DIST) {
             logLimited('spawn_far:' + p.id, 'spawn машини надто далеко від гравця id=' + p.id + ' нік=' + logNick(p.nick));
             return carAck(ack, { success: false, code: 'too_far' });
+        }
+        // Машину не можна поставити крізь двері чи стіну: тіло машини не може зачіпати споруду, а між гравцем і машиною не буває стіни/зачиненої стулки
+        if (GameWorld && GameWorld.spawnBlocked) {
+            applyDoorState(room);
+            const dim = carDims(data.type);
+            if (GameWorld.spawnBlocked(p.x, p.y, p.z, st.x, st.y, st.z, st.ry, dim.len, dim.wid, dim.height)) {
+                logLimited('spawn_door:' + p.id, 'spawn машини заблоковано: двері або стіна заважають, id=' + p.id + ' нік=' + logNick(p.nick));
+                return carAck(ack, { success: false, code: 'blocked' });
+            }
         }
         p.lastCarSpawnAt = t;
         const old = p.car;
@@ -793,6 +859,13 @@ function createBloxGame(options) {
                 carAck(cb, { success: false, code: 'error' });
             }
         });
+        socket.on('blox_door_open', (data, ack) => {
+            const cb = typeof data === 'function' ? data : ack;
+            try { handleDoorOpenInside(socket, cb); } catch (e) {
+                log.error('[blox-game] blox_door_open: ' + (e && e.stack || e));
+                carAck(cb, { success: false, code: 'error' });
+            }
+        });
         socket.on('blox_nuke_launch', (data, ack) => {
             const cb = typeof data === 'function' ? data : ack;
             try { handleNukeLaunch(socket, cb); } catch (e) {
@@ -832,6 +905,8 @@ function createBloxGame(options) {
             r.timer = null;
             if (r.nukeTimer) clearTimeout(r.nukeTimer);
             r.nukeTimer = null;
+            if (r.nukeSync) clearInterval(r.nukeSync);
+            r.nukeSync = null;
         }
     }
 
