@@ -5,10 +5,16 @@
 // і вставляє веб-міст у game.html. Нічого не переписується іншою мовою: game.js, physics.js, models.js лишаються як є.
 // Змінна середовища KISHKA_SERVER (необов'язково) підміняє адресу сервера в web-config.js.
 //
-// Той самий збирач робить і сайт ПОСИЛАНЬ Kishka Messenger (web/messenger/): сторінка .../ID/153663 показує ім'я й аватарку та відкриває застосунок.
-//   --layout blox       (за замовчуванням) корінь = KishkaBlox, посилання профілів: <сайт>/messenger/ID/<число>
-//   --layout messenger  корінь = Kishka Messenger, посилання профілів: <сайт>/ID/<число>, а KishkaBlox лежить у <сайт>/blox/
-// Змінні середовища: KISHKA_SERVER (сервер повідомлень), KISHKA_APK_URL (куди веде «Завантажити застосунок»).
+// Той самий збирач робить і сайт Kishka Messenger: ВЕБ-ВЕРСІЯ месенджера (web/messenger-index.html + messenger-app.js + messenger-app.css) і сторінку
+// посилань на профіль (404.html): .../ID/153663 показує ім'я й аватарку, відкриває застосунок або веб-версію.
+//   --layout messenger  КОРІНЬ = Kishka Messenger (kishka-messenger.github.io), профілі: <сайт>/ID/<число>, а KishkaBlox лежить у <сайт>/blox/  (основний варіант)
+//   --layout blox       корінь = KishkaBlox, месенджер: <сайт>/messenger/, профілі: <сайт>/messenger/ID/<число>  (лише якщо знову створите окремий сайт KishkaBlox.github.io)
+// Змінні середовища:
+//   KISHKA_SERVER       основний сервер Kishka (чати, Gemini, ChatGPT) — для messenger-config.js та сторінки посилань
+//   KISHKA_BLOX_SERVER  окремий сервіс KishkaBlox (Render «Kishka-blox») — для web-config.js
+//   KISHKA_SITE         адреса сайту Kishka Messenger (для посилань на профіль у веб-версії)
+//   KISHKA_BLOX_SITE    адреса сайту KishkaBlox (кнопка «Відкрити KishkaBlox»)
+//   KISHKA_APK_URL      куди веде «Завантажити застосунок»
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -18,7 +24,36 @@ const WEB_FILES = ['index.html', 'lobby.js', 'web-bridge.js', 'web-config.js', '
 const ASSETS = ['Kishkablox.png', 'Realistic_cars.jpg'];
 // Логотип застосунку (значок кнопки меню й сторінки посилань) лежить у ресурсах Android-проєкту
 const LOGO_SRC = path.join('app', 'src', 'main', 'res', 'drawable-nodpi', 'logo_watermark.png');
-const MESSENGER_FILES = ['index.html', 'link.js', 'link.css'];
+// Файли месенджера лежать у web/ ПЛАСКО (без вкладених папок — так їх простіше завантажувати на GitHub). Ім'я в web/ -> ім'я на сайті.
+const MESSENGER_MAP = {
+    'messenger-index.html': 'index.html',
+    'messenger-app.js': 'app.js',
+    'messenger-app.css': 'app.css',
+    'messenger-config.js': 'messenger-config.js',
+    'link.js': 'link.js',
+    'link.css': 'link.css'
+};
+const MESSENGER_FILES = Object.keys(MESSENGER_MAP);
+const REQUIRED = [].concat(
+    ['index.html', 'lobby.js', 'web-bridge.js', 'web-config.js', 'web.css', '404.template.html'].map((f) => path.join('web', f)),
+    MESSENGER_FILES.map((f) => path.join('web', f)),
+    ['game.html', 'game.js', 'physics.js', 'models.js', 'world.js', 'camera.js', 'i18n.js', 'features.js', 'nuke.js', 'structures.js'].map((f) => path.join('blox_game', f)),
+    ['Assets/Kishkablox.png', 'Assets/Realistic_cars.jpg']
+);
+
+// Перевірка ВСІХ потрібних файлів одразу (а не по одному): повертає список проблем українською. Порожній список = усе на місці.
+function checkSource(srcRoot) {
+    const problems = [];
+    for (const rel of REQUIRED) if (!fs.existsSync(path.join(srcRoot, rel))) problems.push('немає файла ' + rel.split(path.sep).join('/'));
+    const idx = path.join(srcRoot, 'web', 'index.html');
+    if (fs.existsSync(idx)) {
+        const html = fs.readFileSync(idx, 'utf8');
+        if (!/id="loginView"/.test(html) || /link\.js/.test(html)) problems.push('web/index.html — це НЕ вхід KishkaBlox (схоже, туди потрапила сторінка Messenger); замініть його файлом web/index.html з інструкції');
+    }
+    const cfg = path.join(srcRoot, 'web', 'messenger-config.js');
+    if (fs.existsSync(cfg) && !/KISHKA_MSG/.test(fs.readFileSync(cfg, 'utf8'))) problems.push('web/messenger-config.js має не той вміст');
+    return problems;
+}
 
 function arg(name, def) {
     const i = process.argv.indexOf(name);
@@ -55,8 +90,8 @@ function buildBlox(srcRoot, dir, opts) {
         const from = path.join(webDir, name);
         if (!fs.existsSync(from)) throw new Error('немає файла web/' + name);
         let data = fs.readFileSync(from);
-        if (name === 'web-config.js' && opts && opts.server) {
-            data = Buffer.from(data.toString('utf8').replace(/server:\s*'[^']*'/, "server: '" + opts.server.replace(/'/g, '') + "'"));
+        if (name === 'web-config.js' && opts && opts.bloxServer) {
+            data = Buffer.from(data.toString('utf8').replace(/server:\s*'[^']*'/, "server: '" + opts.bloxServer.replace(/'/g, '') + "'"));
         }
         fs.writeFileSync(path.join(dir, name), data);
     }
@@ -73,27 +108,37 @@ function buildBlox(srcRoot, dir, opts) {
 
 // Сайт посилань Kishka Messenger у папку dir; base — де ця папка лежить відносно кореня сайту ('/messenger/' або '/')
 function buildMessenger(srcRoot, dir, base, opts) {
-    const msgDir = path.join(srcRoot, 'web', 'messenger');
+    const msgDir = path.join(srcRoot, 'web');
     fs.mkdirSync(dir, { recursive: true });
     const cfg = [];
     if (opts && opts.server) cfg.push("server: '" + opts.server.replace(/'/g, '') + "'");
     if (opts && opts.apk) cfg.push("apk: '" + opts.apk.replace(/'/g, '') + "'");
     const inject = (html) => cfg.length ? html.replace('window.KishkaMessengerSite = {', 'window.KishkaMessengerSite = { ' + cfg.join(', ') + ',') : html;
+    // messenger-config.js: підміна адрес із змінних середовища (одне місце — без правки коду)
+    const patchCfg = (code) => {
+        const set = (key, val) => { if (val) code = code.replace(new RegExp(key + ":\\s*'[^']*'"), key + ": '" + String(val).replace(/'/g, '') + "'"); };
+        set('server', opts && opts.server); set('site', opts && opts.site); set('bloxSite', opts && opts.bloxSite); set('apk', opts && opts.apk);
+        return code;
+    };
     for (const name of MESSENGER_FILES) {
         const from = path.join(msgDir, name);
-        if (!fs.existsSync(from)) throw new Error('немає файла web/messenger/' + name);
+        if (!fs.existsSync(from)) throw new Error('немає файла web/' + name);
         const data = fs.readFileSync(from);
-        fs.writeFileSync(path.join(dir, name), name.endsWith('.html') ? inject(data.toString('utf8')) : data);
+        const target = MESSENGER_MAP[name];
+        if (name === 'messenger-config.js') fs.writeFileSync(path.join(dir, target), patchCfg(data.toString('utf8')));
+        else fs.writeFileSync(path.join(dir, target), data);
     }
     const logo = path.join(srcRoot, LOGO_SRC);
     if (fs.existsSync(logo)) fs.copyFileSync(logo, path.join(dir, 'logo_watermark.png'));
     // 404.html у КОРЕНІ сайту: GitHub Pages віддає її для будь-якої неіснуючої адреси, зокрема .../ID/153663 (не існує жодного файла за цим шляхом)
-    return inject(fs.readFileSync(path.join(msgDir, '404.template.html'), 'utf8')).replace(/\{\{MSG_BASE\}\}/g, base).replace(/\{\{HOME\}\}/g, base);
+    return inject(fs.readFileSync(path.join(msgDir, '404.template.html'), 'utf8')).replace(/\{\{MSG_BASE\}\}/g, base).replace(/\{\{HOME\}\}/g, base).replace(/\{\{WEB_APP\}\}/g, base);
 }
 
 function build(srcRoot, outDir, opts) {
     opts = opts || {};
     const layout = opts.layout === 'messenger' ? 'messenger' : 'blox';
+    const problems = checkSource(srcRoot);
+    if (problems.length) throw new Error('Збирання сайту неможливе — у репозиторії Kishka не вистачає або не там лежить:\n  - ' + problems.join('\n  - '));
     fs.rmSync(outDir, { recursive: true, force: true });
     fs.mkdirSync(outDir, { recursive: true });
     let notFound;
@@ -110,15 +155,18 @@ function build(srcRoot, outDir, opts) {
     return fs.readdirSync(outDir);
 }
 
-module.exports = { build, buildBlox, buildMessenger, patchGameHtml, SOCKET_IO_CDN, WEB_FILES, ASSETS, MESSENGER_FILES };
+module.exports = { build, buildBlox, buildMessenger, patchGameHtml, checkSource, SOCKET_IO_CDN, WEB_FILES, ASSETS, MESSENGER_FILES, MESSENGER_MAP };
 
 if (require.main === module) {
     const src = path.resolve(arg('--src', path.join(__dirname, '..')));
     const out = path.resolve(arg('--out', path.join(src, '_site')));
     const files = build(src, out, {
         server: process.env.KISHKA_SERVER || '',
+        bloxServer: process.env.KISHKA_BLOX_SERVER || '',
+        site: process.env.KISHKA_SITE || '',
+        bloxSite: process.env.KISHKA_BLOX_SITE || '',
         apk: process.env.KISHKA_APK_URL || '',
-        layout: arg('--layout', process.env.KISHKA_LAYOUT || 'blox')
+        layout: arg('--layout', process.env.KISHKA_LAYOUT || 'messenger')
     });
     console.log('Сайт зібрано в ' + out + ': ' + files.join(', '));
 }
