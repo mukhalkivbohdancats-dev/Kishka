@@ -105,7 +105,7 @@ private fun avatarColor(nick: String): Color {
     return Color(AVATAR_COLORS[h % AVATAR_COLORS.size])
 }
 
-/** Верхній ряд у грі: кругла кнопка меню зі значком-логотипом Kishka (замість «трьох смуг»). Поруч в HTML гри — кнопки чату й машин (blox_game/game.html). */
+/** Верхній ряд у грі: кругла кнопка меню зі значком-логотипом KishkaBlox (Assets/Kishkablox.png, замість «трьох смуг»). Поруч в HTML гри — кнопки чату й машин (blox_game/game.html). */
 @Composable
 fun BoxScope.BloxTopBar(lang: String, menuOpen: Boolean, onToggle: () -> Unit) {
     val b: (String) -> String = { key -> BloxStrings.get(key, lang) }
@@ -122,9 +122,9 @@ fun BoxScope.BloxTopBar(lang: String, menuOpen: Boolean, onToggle: () -> Unit) {
             .clickable(onClick = onToggle),
         contentAlignment = Alignment.Center
     ) {
-        // Значок меню — логотип Kishka (res/drawable-nodpi/logo_watermark.png) замість «трьох смуг»
+        // Значок меню — логотип KishkaBlox: Assets/Kishkablox.png (копія в res/drawable-nodpi/kishkablox_logo.png) замість «трьох смуг»
         Image(
-            painter = painterResource(R.drawable.logo_watermark),
+            painter = painterResource(R.drawable.kishkablox_logo),
             contentDescription = b("menu"),
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize().padding(if (compact) 7.dp else 8.dp)
