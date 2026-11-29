@@ -33,13 +33,17 @@ import coil.compose.AsyncImage
 // =====================================================================
 // Числовий ID акаунта, посилання на профіль і панель «Поділитися».
 //
-//   Посилання:  https://kishkablox.github.io/messenger/ID/153663   (SITE нижче; змінюється в одному місці)
+//   Посилання:  https://kishka-messenger.github.io/ID/153663   (SITE нижче; змінюється в одному місці)
 //   Сайт за посиланням сам відкриває застосунок:  kishka://user/153663  ->  MainActivity -> DeepLinks.openUserRequest -> UserLinkDialog
 //   ID видає сервер по черзі (server.js: ensureUid); пошту за ID ніхто не бачить.
 // =====================================================================
 object ShareLinks {
-    /** Адреса сайту з посиланнями. Для іншої адреси (наприклад https://kishka-messenger.github.io) змініть лише цей рядок. */
-    const val SITE = "https://kishkablox.github.io/messenger"
+    /**
+     * Адреса сайту Kishka Messenger (веб-версія + посилання на профілі). Імена на GitHub не можуть містити підкреслення,
+     * тому kishka_messenger.github.io неможливий — використовується kishka-messenger.github.io (організація kishka-messenger на GitHub).
+     * Для іншої адреси змініть лише цей рядок.
+     */
+    const val SITE = "https://kishka-messenger.github.io"
 
     fun profileUrl(uid: Long): String = "$SITE/ID/$uid"
 
