@@ -5,7 +5,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "start:blox": "node blox_server.js"
   },
   "dependencies": {
     "express": "^4.18.2",
