@@ -103,6 +103,12 @@
         var bt = S.button;
         cylG(shell, { c: [bt.x, top + bt.h / 2, bt.z], r: 2.6, r2: 2.2, h: bt.h, color: METAL, seg: 16 });                                       // постамент кнопки
         cylG(shell, { c: [bt.x, top + bt.h + 0.15, bt.z], r: 2.3, h: 0.3, color: YELLOW, seg: 16 });
+        // зелена кнопка «відчинити двері» зсередини: на внутрішній стороні передньої стіни камери, праворуч від дверей (+Z)
+        var eb = S.exitBtn, ex = c.x0;
+        B(shell, ex, ex + 0.7, eb.y - 2.6, eb.y + 2.6, eb.z - 2.6, eb.z + 2.6, METAL_D);                  // плита
+        B(shell, ex + 0.7, ex + 1.1, eb.y - 1.9, eb.y + 1.9, eb.z - 1.9, eb.z + 1.9, GREEN);              // сама кнопка
+        B(shell, ex + 1.1, ex + 1.25, eb.y - 0.45, eb.y + 0.45, eb.z - 1.2, eb.z + 1.2, [1, 1, 1]);       // біла смуга-стрілка
+        B(shell, ex + 1.1, ex + 1.25, eb.y - 1.2, eb.y + 1.2, eb.z - 0.45, eb.z + 0.45, [1, 1, 1]);
         // попереджувальна смуга на торцях колони перед кнопкою
         B(shell, bt.x - 3, bt.x + 3, top + 0.26, top + 0.32, -3.4, 3.4, YELLOW);
 
