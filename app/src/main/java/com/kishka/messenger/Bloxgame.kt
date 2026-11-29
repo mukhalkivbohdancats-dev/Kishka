@@ -323,6 +323,15 @@ internal class BloxGameController(private val appContext: Context, private val e
         val arr = args.firstOrNull() as? JSONArray
         if (arr != null) js("KishkaGame.carTick($arr)")
     }
+    // Спільні події гри для ВСІХ гравців кімнати: чат, двері коробки, ядерна подія (запуск / нагадування / скидання).
+    // Раніше застосунок їх не передавав у гру, тому бомбу бачив лише той, хто її запустив.
+    private fun serverEventListener(name: String) = Emitter.Listener { args ->
+        val data = args.firstOrNull()
+        if (data is JSONObject) js("KishkaGame.serverEvent('" + name + "'," + data + ")")
+    }
+    private val chatMsgListener = serverEventListener("blox_chat_msg")
+    private val doorListener = serverEventListener("blox_door")
+    private val nukeListener = serverEventListener("blox_nuke")
     private val kickedListener = Emitter.Listener { args ->
         // Цей акаунт зайшов у гру з іншого пристрою (або сервер не отримував від гри даних 60 с)
         val reason = (args.firstOrNull() as? JSONObject)?.optString("reason", "") ?: ""
@@ -344,11 +353,15 @@ internal class BloxGameController(private val appContext: Context, private val e
 
     init {
         try {
-            val s = KishkaManager.getSocket()
+            BloxNet.identifyAs(email)
+            val s = BloxNet.socket()
             s.on("blox_game_tick", tickListener)
             s.on("blox_game_roster", rosterListener)
             s.on("blox_game_cars", carsListener)
             s.on("blox_car_tick", carTickListener)
+            s.on("blox_chat_msg", chatMsgListener)
+            s.on("blox_door", doorListener)
+            s.on("blox_nuke", nukeListener)
             s.on("blox_game_kicked", kickedListener)
             s.on(io.socket.client.Socket.EVENT_CONNECT, connectListener)
             s.on(io.socket.client.Socket.EVENT_DISCONNECT, disconnectListener)
@@ -409,7 +422,7 @@ internal class BloxGameController(private val appContext: Context, private val e
             lx = o.optDouble("x", lx); ly = o.optDouble("y", ly); lz = o.optDouble("z", lz); lry = o.optDouble("ry", lry)
             if (!joinedOnce) return
             try {
-                val s = KishkaManager.getSocket()
+                val s = BloxNet.socket()
                 if (!s.connected()) return
                 s.emit("blox_game_state", o)
             } catch (e: Exception) {
@@ -418,6 +431,38 @@ internal class BloxGameController(private val appContext: Context, private val e
         }
 
         /** Створити мою машину (sedan | van | truck). Результат повертається в KishkaGame.carResult. */
+        /**
+         * Запит гри до сервера: чат, код дверей, кнопка «Відчинити двері» зсередини, червона кнопка запуску бомби, відродження.
+         * Відповідь повертається в гру: KishkaGame.rpcResult(id, res). Усе спільне (двері, бомба, відлік, вибух) рахує СЕРВЕР і розсилає всім.
+         */
+        @JavascriptInterface
+        fun rpc(event: String, json: String, id: Int) {
+            if (disposed) return
+            val allowed = event == "blox_chat" || event == "blox_door_code" || event == "blox_door_open" ||
+                event == "blox_nuke_launch" || event == "blox_game_respawn"
+            if (!allowed) { rpcReply(id, "{\"success\":false,\"code\":\"bad_event\"}"); return }
+            val answered = java.util.concurrent.atomic.AtomicBoolean(false)
+            fun finish(res: String) { if (answered.compareAndSet(false, true)) rpcReply(id, res) }
+            try {
+                val socket = BloxNet.socket()
+                if (!joinedOnce || !socket.connected()) { finish("{\"success\":false,\"code\":\"offline\"}"); return }
+                val ack = Ack { args ->
+                    val res = args.firstOrNull()
+                    finish(if (res is JSONObject) res.toString() else "{\"success\":false,\"code\":\"error\"}")
+                }
+                if (event == "blox_game_respawn") {
+                    socket.emit(event, JSONObject(), ack)
+                } else {
+                    val payload = try { JSONObject(json) } catch (e: Exception) { JSONObject() }
+                    socket.emit(event, payload, ack)
+                }
+                main.postDelayed({ finish("{\"success\":false,\"code\":\"timeout\"}") }, 7000)
+            } catch (e: Exception) {
+                Log.w(BLOX_TAG, "rpc " + event + ": " + e.message)
+                finish("{\"success\":false,\"code\":\"error\"}")
+            }
+        }
+
         @JavascriptInterface
         fun carSpawn(type: String, x: Double, y: Double, z: Double, ry: Double) {
             main.post { spawnCar(type, x, y, z, ry) }
@@ -427,7 +472,7 @@ internal class BloxGameController(private val appContext: Context, private val e
         fun carRemove() {
             main.post {
                 try {
-                    if (!disposed && joinedOnce) KishkaManager.getSocket().emit("blox_car_remove", JSONObject())
+                    if (!disposed && joinedOnce) BloxNet.socket().emit("blox_car_remove", JSONObject())
                 } catch (e: Exception) {
                     Log.w(BLOX_TAG, "carRemove: " + e.message)
                 }
@@ -449,7 +494,7 @@ internal class BloxGameController(private val appContext: Context, private val e
             lx = x; ly = y; lz = z; lry = ry
             if (!joinedOnce || disposed) return
             try {
-                val s = KishkaManager.getSocket()
+                val s = BloxNet.socket()
                 if (!s.connected()) return
                 s.emit("blox_game_state", JSONObject().put("x", x).put("y", y).put("z", z).put("ry", ry).put("a", a))
             } catch (e: Exception) {
@@ -514,7 +559,7 @@ internal class BloxGameController(private val appContext: Context, private val e
         if (disposed) return
         val token = ++joinToken
         try {
-            val socket = KishkaManager.getSocket()
+            val socket = BloxNet.socket()
             if (socket.connected()) {
                 val payload = JSONObject().put("email", email).put("game", BloxGame.GAME_ID)
                 if (!first) payload.put("x", lx).put("y", ly).put("z", lz).put("ry", lry)
@@ -592,6 +637,8 @@ internal class BloxGameController(private val appContext: Context, private val e
         BloxGame.players = list.sortedBy { if (it.id == me) 0 else 1 }
     }
 
+    private fun rpcReply(id: Int, resJson: String) = js("KishkaGame.rpcResult(" + id + "," + resJson + ")")
+
     private fun js(code: String) {
         main.post { if (!disposed) webView?.evaluateJavascript(code, null) }
     }
@@ -605,7 +652,7 @@ internal class BloxGameController(private val appContext: Context, private val e
     }
 
     private fun connected(): Boolean = try {
-        KishkaManager.getSocket().connected()
+        BloxNet.socket().connected()
     } catch (e: Exception) {
         false
     }
@@ -622,7 +669,7 @@ internal class BloxGameController(private val appContext: Context, private val e
         val answered = java.util.concurrent.atomic.AtomicBoolean(false)
         try {
             val payload = JSONObject().put("type", type).put("x", x).put("y", y).put("z", z).put("ry", ry)
-            KishkaManager.getSocket().emit("blox_car_spawn", payload, Ack { args ->
+            BloxNet.socket().emit("blox_car_spawn", payload, Ack { args ->
                 if (!answered.compareAndSet(false, true)) return@Ack
                 val res = args.firstOrNull() as? JSONObject
                 val ok = res?.optBoolean("success", false) == true
@@ -649,7 +696,7 @@ internal class BloxGameController(private val appContext: Context, private val e
     fun respawn(onResult: (Boolean) -> Unit) {
         val answered = java.util.concurrent.atomic.AtomicBoolean(false)
         try {
-            KishkaManager.getSocket().emit("blox_game_respawn", JSONObject(), Ack { args ->
+            BloxNet.socket().emit("blox_game_respawn", JSONObject(), Ack { args ->
                 if (!answered.compareAndSet(false, true)) return@Ack
                 val res = args.firstOrNull() as? JSONObject
                 val ok = res?.optBoolean("success", false) == true
@@ -682,7 +729,7 @@ internal class BloxGameController(private val appContext: Context, private val e
     fun reportPlayer(id: Int, onResult: (Boolean) -> Unit) {
         val answered = java.util.concurrent.atomic.AtomicBoolean(false)
         try {
-            KishkaManager.getSocket().emit("blox_game_report", JSONObject().put("target", id), Ack { args ->
+            BloxNet.socket().emit("blox_game_report", JSONObject().put("target", id), Ack { args ->
                 if (!answered.compareAndSet(false, true)) return@Ack
                 val res = args.firstOrNull() as? JSONObject
                 val ok = res?.optBoolean("success", false) == true
@@ -722,7 +769,7 @@ internal class BloxGameController(private val appContext: Context, private val e
         if (disposed) return
         if (tellServer) {
             try {
-                KishkaManager.getSocket().emit("blox_game_leave", JSONObject())
+                BloxNet.socket().emit("blox_game_leave", JSONObject())
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -734,11 +781,14 @@ internal class BloxGameController(private val appContext: Context, private val e
         if (disposed) return
         disposed = true
         try {
-            val s = KishkaManager.getSocket()
+            val s = BloxNet.socket()
             s.off("blox_game_tick", tickListener)
             s.off("blox_game_roster", rosterListener)
             s.off("blox_game_cars", carsListener)
             s.off("blox_car_tick", carTickListener)
+            s.off("blox_chat_msg", chatMsgListener)
+            s.off("blox_door", doorListener)
+            s.off("blox_nuke", nukeListener)
             s.off("blox_game_kicked", kickedListener)
             s.off(io.socket.client.Socket.EVENT_CONNECT, connectListener)
             s.off(io.socket.client.Socket.EVENT_DISCONNECT, disconnectListener)
