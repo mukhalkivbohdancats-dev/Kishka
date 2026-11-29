@@ -784,13 +784,32 @@
         tstream.preload(0, 0);              // шматки рельєфу навколо майданчика готові ще до першого кадру
     }
 
-    function drawShadow(r, x, z, rx, rz, ry, alpha) {
-        var gy = World.heightAt(x, z) + 0.1;
-        M.ident(shadowM);
-        M.translate(shadowM, x, gy, z);
-        M.rotateY(shadowM, ry);
-        M.scale(shadowM, rx, 1, rz);
-        r.draw(R.discMesh, shadowM, [0, 0, 0], alpha, 0);
+    // Тінь лягає на поверхню ПО ЇЇ НАХИЛУ (на схилі гірки не «зариється» в землю), а тінь машини повторює нахил кузова:
+    // осі кузова (вправо й уперед) проєктуються на площину землі — нахилена машина дає стиснуту, перекошену тінь.
+    // body — матриця тіла [9] (колонки: X, Y, Z тіла у світі) або null (тоді тінь просто по землі з поворотом ry).
+    // surfY — висота поверхні під тінню, якщо це не земля (дах машини, на якому стоїть персонаж).
+    var shN = [0, 1, 0];
+    function drawShadow(r, x, z, rx, rz, ry, alpha, body, surfY, surfN) {
+        var gy = (surfY === undefined ? World.heightAt(x, z) : surfY);
+        var n = surfN || World.groundNormal(x, z, shN);
+        var ax, ay, az, bx, by, bz;
+        if (body) { ax = body[0]; ay = body[1]; az = body[2]; bx = body[6]; by = body[7]; bz = body[8]; }
+        else { ax = Math.cos(ry); ay = 0; az = -Math.sin(ry); bx = Math.sin(ry); by = 0; bz = Math.cos(ry); }
+        // проєкція осей на площину землі (прибираємо складову вздовж нормалі)
+        var da = ax * n[0] + ay * n[1] + az * n[2], db = bx * n[0] + by * n[1] + bz * n[2];
+        ax -= n[0] * da; ay -= n[1] * da; az -= n[2] * da;
+        bx -= n[0] * db; by -= n[1] * db; bz -= n[2] * db;
+        var m = shadowM;
+        m[0] = ax * rx; m[1] = ay * rx; m[2] = az * rx; m[3] = 0;
+        m[4] = n[0]; m[5] = n[1]; m[6] = n[2]; m[7] = 0;
+        m[8] = bx * rz; m[9] = by * rz; m[10] = bz * rz; m[11] = 0;
+        m[12] = x + n[0] * 0.1; m[13] = gy + n[1] * 0.1; m[14] = z + n[2] * 0.1; m[15] = 1;
+        r.draw(R.discMesh, m, [0, 0, 0], alpha, 0);
+    }
+    var shBody = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    function carBodyAxes(c) {           // осі кузова у світі для тіні (з кватерніона; для чужих машин без q — лише поворот навколо Y)
+        if (c.q && c.q.length >= 4) return Phys.carRot(c, shBody);
+        return null;
     }
 
     // ---------------------------------------------------------------- інтерполяція отриманих станів
@@ -1000,8 +1019,17 @@
         // Якщо сидимо в старій машині — місце беремо біля неї; стару прибираємо перед появою нової
         var px = driving && myCar ? myCar.x : walker.x, pz = driving && myCar ? myCar.z : walker.z;
         var py = driving && myCar ? myCar.ry : walker.ry;
-        if (driving) setDriving(false, true);
         var spot = Phys.spawnSpot(px, pz, py, type);
+        // Не можна поставити машину крізь двері чи стіну (сервер перевіряє ще раз). Перевіряємо ДО виходу зі старої машини.
+        if (Feat && Feat.applyDoorsNow) Feat.applyDoorsNow();
+        var dimSp = Phys.CARS[type];
+        var chestY = driving && myCar ? myCar.y : walker.y;
+        if (World.spawnBlocked(px, chestY, pz, spot.x, spot.y, spot.z, spot.ry, dimSp.len, dimSp.wid, dimSp.height)) {
+            toast(I18.t('spawn_blocked'));
+            lastSpawnAt = 0;
+            return;
+        }
+        if (driving) setDriving(false, true);
         myCar = Phys.createCar(type, spot.x, spot.z, spot.ry);
         myCar.cid = -1;
         pendingSpawn = true;
@@ -1037,7 +1065,7 @@
         otherCars.length = 0;
         for (var id in remoteCars) {
             var rc = remoteCars[id];
-            otherCars.push({ x: rc.x, y: rc.y, z: rc.z, ry: rc.ry, type: rc.type, speed: rc.speed || 0, q: rc.q, vx: rc.vx, vy: rc.vy, vz: rc.vz, cr: rc.cr });
+            otherCars.push({ key: id, x: rc.x, y: rc.y, z: rc.z, ry: rc.ry, type: rc.type, speed: rc.speed || 0, q: rc.q, vx: rc.vx, vy: rc.vy, vz: rc.vz, cr: rc.cr });
         }
         return otherCars;
     }
@@ -1073,6 +1101,7 @@
     // Машини, крізь які персонаж не проходить: моя (якщо на землі, не в ній) і чужі
     var walkList = [];
     function walkCars() {
+        if (myCar) myCar.key = 'me';
         walkList.length = 0;
         if (myCar && !driving) walkList.push(myCar);
         for (var i = 0; i < otherCars.length; i++) walkList.push(otherCars[i]);
@@ -1111,7 +1140,8 @@
         if (Feat && Feat.isDead()) return;
         var r2 = function (v) { return Math.round(v * 100) / 100; };
         var o = { x: r2(walker.x), y: r2(walker.y), z: r2(walker.z), ry: r2(walker.ry), a: driving ? 0 : walker.a, d: driving ? 1 : 0 };
-        var key = o.x + ',' + o.y + ',' + o.z + ',' + o.ry + ',' + o.a + ',' + o.d;
+        if (!driving && walker.ckey) o.r = 1;          // стою на машині, що їде: сервер не вважає це «надто швидким» рухом
+        var key = o.x + ',' + o.y + ',' + o.z + ',' + o.ry + ',' + o.a + ',' + o.d + ',' + (o.r || 0);
         var changed = key !== lastSent;
         var withCar = false;
         if (myCar && !pendingSpawn) {
@@ -1219,9 +1249,9 @@
         R.checker(true, World.CFG.tile);
         tstream.draw(R, eye.x, eye.z, fx, fz, TIER_CFG.fogFar + 160);
         R.checker(true, World.CFG.rampTile);
-        R.draw(R.rampTop, M.ident(stk), worldTint, 1, 0);
+        R.draw(R.rampTop, M.ident(stk), null, 1, 0);                  // гірка (підйом) не руйнується й не темніє від вибуху
         R.checker(false);
-        R.draw(R.rampWalls, M.ident(stk), worldTint, 1, 0);
+        R.draw(R.rampWalls, M.ident(stk), null, 1, 0);
         R.checker(false);
         R.offset(true);
         R.draw(R.decalsMesh, M.ident(stk), null, 1, 0);
@@ -1254,11 +1284,20 @@
         // М'які тіні й прозоре скло
         R.blend(true);
         R.offset(true);
-        if (myCar) { var d0 = Phys.CARS[myCar.type]; drawShadow(R, myCar.x, myCar.z, d0.wid * 0.62, d0.len * 0.56, myCar.ry, 0.3); }
-        for (id in remoteCars) { var rc = remoteCars[id], d1 = Phys.CARS[rc.type]; drawShadow(R, rc.x, rc.z, d1.wid * 0.62, d1.len * 0.56, rc.ry, 0.3); }
+        if (myCar) { var d0 = Phys.CARS[myCar.type]; drawShadow(R, myCar.x, myCar.z, d0.wid * 0.62, d0.len * 0.56, myCar.ry, 0.3, carBodyAxes(myCar)); }
+        for (id in remoteCars) { var rc = remoteCars[id], d1 = Phys.CARS[rc.type]; drawShadow(R, rc.x, rc.z, d1.wid * 0.62, d1.len * 0.56, rc.ry, 0.3, carBodyAxes(rc)); }
         if (!driving && !hideMe) {
-            var h = Math.max(0, walker.y - World.heightAt(walker.x, walker.z));
-            drawShadow(R, walker.x, walker.z, 1.5, 1.5, 0, clamp(0.32 - h * 0.012, 0.08, 0.32));
+            // Якщо стою на машині — тінь лягає на її дах (і нахиляється разом з ним), а не на землю під нею
+            var shSurf = undefined, shNorm = null, h = Math.max(0, walker.y - World.heightAt(walker.x, walker.z));
+            if (walker.ckey) {
+                var ownerCar = walker.ckey === 'me' ? myCar : remoteCars[walker.ckey];
+                if (ownerCar) {
+                    var Rr = Phys.carRot(ownerCar, shBody);
+                    shNorm = [Rr[3], Rr[4], Rr[5]];
+                    shSurf = walker.y; h = 0;
+                }
+            }
+            drawShadow(R, walker.x, walker.z, 1.5, 1.5, 0, clamp(0.32 - h * 0.012, 0.08, 0.32), null, shSurf, shNorm);
         }
         for (id in remotes) {
             var q = remotes[id];
@@ -1763,7 +1802,7 @@
                     myCar.unreg = true; myCar.regAt = nowMs() + (code === 'rate' ? 1600 : 2500); myCar.regTry = (myCar.regTry || 0) + 1;
                 } else {
                     removeMyCarLocal();
-                    toast(I18.t(code === 'rate' ? 'car_wait' : 'car_failed'));
+                    toast(I18.t(code === 'rate' ? 'car_wait' : (code === 'blocked' ? 'spawn_blocked' : 'car_failed')));
                 }
             }
         },
@@ -1810,7 +1849,7 @@
                         if (isFinite(ry)) { walker.ry = ry; cam.yaw = ry + Math.PI; }
                         lastSent = '';
                     },
-                    nativeRpc: N.rpc, setBurn: setBurn, setTint: function (t) { worldTint = t; }, addShake: function (v) { shake = Math.max(shake, v); }
+                    nativeRpc: (N && typeof N.rpc !== 'undefined') ? function (ev, json, id) { return N.rpc(ev, json, id); } : null, setBurn: setBurn, setTint: function (t) { worldTint = t; }, addShake: function (v) { shake = Math.max(shake, v); }
                 });
                 Feat.init();
             }
