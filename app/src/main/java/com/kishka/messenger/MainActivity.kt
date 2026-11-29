@@ -276,6 +276,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handleLaunchIntent(intent)
+        SystemIcons.preload(applicationContext)   // значки Kishka, KishkaBlox, ChatGPT, Gemini — у дані користувача на пристрої
 
         setContent {
             MaterialTheme(
