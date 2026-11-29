@@ -19,7 +19,7 @@
     var JOIN_ATTEMPTS = 4;
     var AVATAR = CFG.avatar || 'Assets/Kishkablox.png';
     var MENU_ICON = CFG.menuIcon || 'Assets/logo_watermark.png';       // значок кнопки меню — логотип Kishka (а не «три смуги»)
-    var RPC_EVENTS = { blox_chat: 1, blox_door_code: 1, blox_nuke_launch: 1, blox_game_respawn: 1 };      // що гра може просити в сервера
+    var RPC_EVENTS = { blox_chat: 1, blox_door_code: 1, blox_door_open: 1, blox_nuke_launch: 1, blox_game_respawn: 1 };      // що гра може просити в сервера
 
     // ------------------------------------------------------------------ мова й написи (uk / ru / en)
     function pickLang() {
