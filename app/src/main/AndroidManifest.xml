@@ -78,6 +78,16 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="kishka" android:host="user" />
             </intent-filter>
+
+            <!-- Те саме посилання, відкрите прямо з месенджера чи браузера: https://kishka-messenger.github.io/ID/153663 -> застосунок.
+                 (Без autoVerify: Android може спитати, чим відкрити — «Kishka Messenger» чи браузер.) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="kishka-messenger.github.io" android:pathPrefix="/ID/" />
+                <data android:scheme="https" android:host="kishkablox.github.io" android:pathPrefix="/messenger/ID/" />
+            </intent-filter>
         </activity>
 
         <!-- Фонова служба: повідомлення приходять, коли застосунок закрито (без Firebase Cloud Messaging) -->
