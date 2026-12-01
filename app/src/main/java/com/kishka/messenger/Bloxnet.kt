@@ -7,14 +7,13 @@ import org.json.JSONObject
 /**
  * Підключення до сервера KishkaBlox.
  *
- * KishkaBlox (акаунт, друзі, гра Realistic cars, файли гри) працює на ОКРЕМОМУ Render-сервісі «Kishka-blox» (файл blox_server.js у репозиторії).
- * Чати, дзвінки, Gemini і ChatGPT лишаються на основному сервері (KishkaManager.SERVER_URL).
- *
- * Адреса сервісу — BLOX_SERVER_URL нижче. Якщо Render дав інший рядок для вашого сервісу — змініть тут (одне місце на весь застосунок).
- * Порожній рядок ("") = KishkaBlox працює на основному сервері, як було раніше.
+ * Є два режими, перемикаються одним рядком BLOX_SERVER_URL нижче:
+ *   ""                                  — KishkaBlox працює на ОСНОВНОМУ сервері Kishka (нового сервісу на Render не треба; безкоштовні години не витрачаються).
+ *   "https://kishka-blox.onrender.com"  — KishkaBlox працює на окремому сервісі (blox_server.js). На безкоштовному плані Render це може вичерпати
+ *                                         ліміт 750 год/міс, який спільний на всі сервіси акаунта, тому окремий сервіс має сенс лише на платному плані.
  */
 object BloxNet {
-    const val BLOX_SERVER_URL = "https://kishka-blox.onrender.com"
+    const val BLOX_SERVER_URL = ""
 
     /** Базова адреса сервера KishkaBlox без слеша в кінці (для /blox/manifest.json та /blox/files/...). */
     val url: String
