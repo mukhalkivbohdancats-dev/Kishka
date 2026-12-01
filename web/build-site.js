@@ -5,7 +5,7 @@
 // і вставляє веб-міст у game.html. Нічого не переписується іншою мовою: game.js, physics.js, models.js лишаються як є.
 // Змінна середовища KISHKA_SERVER (необов'язково) підміняє адресу сервера в web-config.js.
 //
-// Той самий збирач робить і сайт Kishka Messenger: ВЕБ-ВЕРСІЯ месенджера (web/messenger-index.html + messenger-app.js + messenger-app.css) і сторінку
+// Той самий збирач робить і сайт Kishka Messenger: ВЕБ-ВЕРСІЯ месенджера (web/messenger-index.html + messenger-app.js + messenger-style.css) і сторінку
 // посилань на профіль (404.html): .../ID/153663 показує ім'я й аватарку, відкриває застосунок або веб-версію.
 //   --layout messenger  КОРІНЬ = Kishka Messenger (kishka-messenger.github.io), профілі: <сайт>/ID/<число>, а KishkaBlox лежить у <сайт>/blox/  (основний варіант)
 //   --layout blox       корінь = KishkaBlox, месенджер: <сайт>/messenger/, профілі: <сайт>/messenger/ID/<число>  (лише якщо знову створите окремий сайт KishkaBlox.github.io)
@@ -28,7 +28,7 @@ const LOGO_SRC = path.join('app', 'src', 'main', 'res', 'drawable-nodpi', 'logo_
 const MESSENGER_MAP = {
     'messenger-index.html': 'index.html',
     'messenger-app.js': 'app.js',
-    'messenger-app.css': 'app.css',
+    'messenger-style.css': 'app.css',
     'messenger-config.js': 'messenger-config.js',
     'link.js': 'link.js',
     'link.css': 'link.css'
@@ -50,6 +50,10 @@ function checkSource(srcRoot) {
         const html = fs.readFileSync(idx, 'utf8');
         if (!/id="loginView"/.test(html) || /link\.js/.test(html)) problems.push('web/index.html — це НЕ вхід KishkaBlox (схоже, туди потрапила сторінка Messenger); замініть його файлом web/index.html з інструкції');
     }
+    // Захист від плутанини файлів (так вийшло, коли код скрипта потрапив у файл стилів і сайт став «без стилю»)
+    const cssFile = path.join(srcRoot, 'web', 'messenger-style.css'), jsFile = path.join(srcRoot, 'web', 'messenger-app.js');
+    if (fs.existsSync(cssFile) && !/:root\s*\{/.test(fs.readFileSync(cssFile, 'utf8'))) problems.push('web/messenger-style.css — це не файл стилів (схоже, туди потрапив код JavaScript); завантажте правильний messenger-style.css');
+    if (fs.existsSync(jsFile) && /:root\s*\{/.test(fs.readFileSync(jsFile, 'utf8').slice(0, 3000))) problems.push('web/messenger-app.js — це не скрипт (схоже, туди потрапили стилі); завантажте правильний messenger-app.js');
     const cfg = path.join(srcRoot, 'web', 'messenger-config.js');
     if (fs.existsSync(cfg) && !/KISHKA_MSG/.test(fs.readFileSync(cfg, 'utf8'))) problems.push('web/messenger-config.js має не той вміст');
     return problems;
