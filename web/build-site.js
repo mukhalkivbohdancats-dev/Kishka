@@ -124,12 +124,20 @@ function buildMessenger(srcRoot, dir, base, opts) {
         set('server', opts && opts.server); set('site', opts && opts.site); set('bloxSite', opts && opts.bloxSite); set('apk', opts && opts.apk);
         return code;
     };
+    // Код версії = хеш вмісту файлів месенджера. Він додається до адрес скрипта й стилів (?v=...), щоб браузер ніколи не змішував
+    // СТАРИЙ скрипт із НОВИМИ стилями (GitHub Pages кешує файли до 10 хв) — саме така суміш ламала інтерфейс на планшетах.
+    const crypto = require('crypto');
+    const h = crypto.createHash('sha1');
+    for (const name of MESSENGER_FILES) { const from = path.join(msgDir, name); if (fs.existsSync(from)) h.update(fs.readFileSync(from)); }
+    const build = h.digest('hex').slice(0, 10);
     for (const name of MESSENGER_FILES) {
         const from = path.join(msgDir, name);
         if (!fs.existsSync(from)) throw new Error('немає файла web/' + name);
         const data = fs.readFileSync(from);
         const target = MESSENGER_MAP[name];
         if (name === 'messenger-config.js') fs.writeFileSync(path.join(dir, target), patchCfg(data.toString('utf8')));
+        else if (name === 'messenger-app.js') fs.writeFileSync(path.join(dir, target), data.toString('utf8').replace('__BUILD__', build));
+        else if (name === 'messenger-index.html') fs.writeFileSync(path.join(dir, target), data.toString('utf8').replace(/(href|src)="(app\.css|app\.js|messenger-config\.js)"/g, '$1="$2?v=' + build + '"'));
         else fs.writeFileSync(path.join(dir, target), data);
     }
     const logo = path.join(srcRoot, LOGO_SRC);
