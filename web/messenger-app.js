@@ -7,6 +7,7 @@
 // НЕ входить: відеодзвінки й демонстрація екрана (потребують відеоканалу застосунку), push-сповіщення, коли вкладку закрито.
 (function () {
     'use strict';
+    var WEB_BUILD = '__BUILD__';          // підставляється під час збирання сайту (web/build-site.js); показується в «Акаунті»
     var CFG = window.KISHKA_MSG || {};
     var SERVER = String(CFG.server || 'https://kishka.onrender.com').replace(/\/+$/, '');
     var ICONS = CFG.icons || {};
@@ -30,6 +31,7 @@
             micDenied: 'Дозвольте доступ до мікрофона, щоб дзвонити', callBusy: 'Лінія зайнята', callOffline: 'Абонент не в мережі', callDeclinedByPeer: 'Абонент відхилив дзвінок', callEnded: 'Дзвінок завершено',
             stEnded: 'Розмова', stMissed: 'Пропущений', stDeclined: 'Відхилений', stCancelled: 'Скасований', stUnavailable: 'Не в мережі', stBusy: 'Зайнято', stNoAnswer: 'Без відповіді', dirOut: 'Вихідний', dirIn: 'Вхідний',
             accountSettings: 'Налаштування акаунта', choosePhoto: 'Вибрати фото', yourName: 'Ім\u2019я', saveChanges: 'Зберегти зміни', invite: 'Запросити', download: 'Завантажити',
+            googleBtn: 'Продовжити з Google', orWord: 'або', e_googleoff: 'Вхід через Google не ввімкнено у Firebase: Authentication -> Sign-in method -> Google -> Enable', e_popup: 'Браузер заблокував вікно входу Google. Дозвольте спливаючі вікна для цього сайту й спробуйте ще раз',
             e_empty: 'Заповніть усі поля', e_cred: 'Невірна пошта або пароль', e_exists: 'Ця пошта вже зареєстрована', e_weak: 'Пароль занадто простий (мінімум 6 символів)', e_mail: 'Невірна пошта',
             e_net: 'Немає інтернету', e_many: 'Забагато спроб. Зачекайте', e_cfg: 'Вхід не налаштовано: перевірте Firebase у messenger-config.js', e_key: 'Firebase відхилив ключ API. Зареєструйте веб-застосунок у Firebase (див. інструкцію)', e_domain: 'Домен цього сайту не дозволено у Firebase: додайте його в Authentication -> Settings -> Authorized domains',
             banned: 'Ваш акаунт було забанено', aiOff: 'Доступ до цього ШІ вимкнено', empty: 'Порожньо', today: 'Сьогодні', yesterday: 'Вчора', delMsgFail: 'Видаляти можна лише свої повідомлення' },
@@ -49,6 +51,7 @@
             micDenied: 'Разрешите доступ к микрофону, чтобы звонить', callBusy: 'Линия занята', callOffline: 'Абонент не в сети', callDeclinedByPeer: 'Абонент отклонил звонок', callEnded: 'Звонок завершён',
             stEnded: 'Разговор', stMissed: 'Пропущенный', stDeclined: 'Отклонён', stCancelled: 'Отменён', stUnavailable: 'Не в сети', stBusy: 'Занято', stNoAnswer: 'Без ответа', dirOut: 'Исходящий', dirIn: 'Входящий',
             accountSettings: 'Настройки аккаунта', choosePhoto: 'Выбрать фото', yourName: 'Имя', saveChanges: 'Сохранить изменения', invite: 'Пригласить', download: 'Скачать',
+            googleBtn: 'Продолжить с Google', orWord: 'или', e_googleoff: 'Вход через Google не включён в Firebase: Authentication -> Sign-in method -> Google -> Enable', e_popup: 'Браузер заблокировал окно входа Google. Разрешите всплывающие окна для этого сайта и попробуйте ещё раз',
             e_empty: 'Заполните все поля', e_cred: 'Неверная почта или пароль', e_exists: 'Эта почта уже зарегистрирована', e_weak: 'Пароль слишком простой (минимум 6 символов)', e_mail: 'Неверная почта',
             e_net: 'Нет интернета', e_many: 'Слишком много попыток. Подождите', e_cfg: 'Вход не настроен: проверьте Firebase в messenger-config.js', e_key: 'Firebase отклонил ключ API. Зарегистрируйте веб-приложение в Firebase (см. инструкцию)', e_domain: 'Домен этого сайта не разрешён в Firebase: добавьте его в Authentication -> Settings -> Authorized domains',
             banned: 'Ваш аккаунт был забанен', aiOff: 'Доступ к этому ИИ отключён', empty: 'Пусто', today: 'Сегодня', yesterday: 'Вчера', delMsgFail: 'Удалять можно только свои сообщения' },
@@ -68,6 +71,7 @@
             micDenied: 'Allow microphone access to make calls', callBusy: 'The line is busy', callOffline: 'The user is offline', callDeclinedByPeer: 'The call was declined', callEnded: 'Call ended',
             stEnded: 'Talked', stMissed: 'Missed', stDeclined: 'Declined', stCancelled: 'Cancelled', stUnavailable: 'Offline', stBusy: 'Busy', stNoAnswer: 'No answer', dirOut: 'Outgoing', dirIn: 'Incoming',
             accountSettings: 'Account settings', choosePhoto: 'Choose photo', yourName: 'Name', saveChanges: 'Save changes', invite: 'Invite', download: 'Download',
+            googleBtn: 'Continue with Google', orWord: 'or', e_googleoff: 'Google sign-in is not enabled in Firebase: Authentication -> Sign-in method -> Google -> Enable', e_popup: 'The browser blocked the Google sign-in window. Allow pop-ups for this site and try again',
             e_empty: 'Fill in all fields', e_cred: 'Wrong email or password', e_exists: 'This email is already registered', e_weak: 'Password is too weak (6 characters minimum)', e_mail: 'Invalid email',
             e_net: 'No internet connection', e_many: 'Too many attempts. Please wait', e_cfg: 'Sign-in is not configured: check Firebase in messenger-config.js', e_key: 'Firebase rejected the API key. Register a web app in Firebase (see the guide)', e_domain: 'This site domain is not allowed in Firebase: add it in Authentication -> Settings -> Authorized domains',
             banned: 'Your account has been banned', aiOff: 'Access to this AI is turned off', empty: 'Empty', today: 'Today', yesterday: 'Yesterday', delMsgFail: 'You can delete only your own messages' }
@@ -99,6 +103,7 @@
         share: '<svg viewBox="0 0 24 24"><path d="M18 16.100a3 3 0 0 0-2 .8l-7-4.100a3.400 3.400 0 0 0 .1-.8 3.400 3.400 0 0 0-.1-.8l7-4.100A3 3 0 1 0 15 5a3.400 3.400 0 0 0 .1.800l-7 4.100a3 3 0 1 0 0 4.200l7.100 4.100a2.800 2.800 0 0 0-.1.700 2.900 2.900 0 1 0 2.900-2.900z"/></svg>',
         out: '<svg viewBox="0 0 24 24"><path d="M17 7l-1.400 1.400L18.200 11H8v2h10.200l-2.600 2.600L17 17l5-5zM4 5h8V3H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8v-2H4z"/></svg>',
         dots: '<svg viewBox="0 0 24 24"><path d="M12 8a2 2 0 1 0-2-2 2 2 0 0 0 2 2zm0 2a2 2 0 1 0 2 2 2 2 0 0 0-2-2zm0 6a2 2 0 1 0 2 2 2 2 0 0 0-2-2z"/></svg>',
+        google: '<svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>',
         call: '<svg viewBox="0 0 24 24"><path d="M6.620 10.790c1.440 2.830 3.760 5.140 6.590 6.590l2.200-2.200c.270-.270.670-.360 1.020-.240 1.120.370 2.330.570 3.570.570.550 0 1 .450 1 1V20c0 .550-.450 1-1 1-9.390 0-17-7.610-17-17 0-.550.450-1 1-1h3.500c.550 0 1 .450 1 1 0 1.250.200 2.450.570 3.570.110.350.030.740-.250 1.020z"/></svg>',
         made: '<svg viewBox="0 0 24 24"><path d="M9 5v2h6.590L4 18.590 5.410 20 17 8.410V15h2V5z"/></svg>',
         received: '<svg viewBox="0 0 24 24"><path d="M20 5.410 18.590 4 7 15.590V9H5v10h10v-2H8.410z"/></svg>',
@@ -325,6 +330,9 @@
         var c = (e && e.code) || '', m = (e && e.message) || '';
         if (/api-key-not-valid|API key not valid|referer|requests-from-referer/i.test(c + ' ' + m)) return T('e_key');
         if (c === 'auth/unauthorized-domain') return T('e_domain');
+        if (c === 'auth/operation-not-allowed') return T('e_googleoff');
+        if (c === 'auth/popup-blocked') return T('e_popup');
+        if (c === 'auth/account-exists-with-different-credential') return T('e_exists');
         if (c === 'auth/invalid-credential' || c === 'auth/user-not-found' || c === 'auth/wrong-password' || c === 'auth/invalid-login-credentials') return T('e_cred');
         if (c === 'auth/email-already-in-use') return T('e_exists');
         if (c === 'auth/weak-password') return T('e_weak');
@@ -353,6 +361,20 @@
         var wrap = el('div', 'auth'), card = el('div', 'card');
         var logo = el('img', 'logo'); logo.src = ICONS.kishka || 'logo_watermark.png'; logo.alt = '';
         card.appendChild(logo); card.appendChild(txt('h1', null, T('app'))); card.appendChild(txt('div', 'sub', T('sub')));
+        // 1) мови
+        var lr = el('div', 'langrow');
+        ['uk', 'ru', 'en'].forEach(function (l) {
+            var b = txt('button', l === lang ? 'on' : '', l.toUpperCase());
+            b.addEventListener('click', function () { setLang(l); buildAuth(); }); lr.appendChild(b);
+        });
+        card.appendChild(lr);
+        // 2) Google: одразу під мовами; миттєва реєстрація/вхід без листа з підтвердженням (пошту Google вже підтверджено)
+        var gbtn = el('button', 'gbtn', IC.google); gbtn.type = 'button'; gbtn.appendChild(txt('span', null, T('googleBtn')));
+        var gmsg = el('div', 'msgline');
+        card.appendChild(gbtn);
+        // 3) маленьке «або» по центру
+        card.appendChild(txt('div', 'orword', T('orWord')));
+        // 4) звичайна форма — як було
         var mode = 'login', tabs = el('div', 'tabs2'), b1 = txt('button', 'on', T('login')), b2 = txt('button', '', T('register'));
         tabs.appendChild(b1); tabs.appendChild(b2); card.appendChild(tabs);
         var fName = el('input', 'fld hidden'); fName.placeholder = T('name'); fName.maxLength = 40; fName.autocomplete = 'name';
@@ -370,22 +392,39 @@
             if (busy) return; var mail = cleanEmail(fMail.value), pw = fPass.value, nm = fName.value.trim();
             if (!mail || !pw || (mode === 'register' && !nm)) { msg.className = 'msgline'; msg.textContent = T('e_empty'); return; }
             if (!auth && !initFirebase()) { msg.className = 'msgline'; msg.textContent = T('e_cfg'); return; }
-            busy = true; go.disabled = true; msg.className = 'msgline info'; msg.textContent = T('connecting');
+            busy = true; go.disabled = true; gbtn.disabled = true; msg.className = 'msgline info'; msg.textContent = T('connecting');
             var p = mode === 'login' ? auth.signInWithEmailAndPassword(mail, pw) : auth.createUserWithEmailAndPassword(mail, pw);
-            p.then(function (cr) { busy = false; go.disabled = false; startSession(cr.user, mode === 'register' ? nm : null); })
-                .catch(function (e) { busy = false; go.disabled = false; msg.className = 'msgline'; msg.textContent = fbError(e); });
+            p.then(function (cr) { busy = false; go.disabled = false; gbtn.disabled = false; startSession(cr.user, mode === 'register' ? nm : null); })
+                .catch(function (e) { busy = false; go.disabled = false; gbtn.disabled = false; msg.className = 'msgline'; msg.textContent = fbError(e); });
         }
         go.addEventListener('click', submit);
         fPass.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
-        var lr = el('div', 'langrow');
-        ['uk', 'ru', 'en'].forEach(function (l) {
-            var b = txt('button', l === lang ? 'on' : '', l.toUpperCase());
-            b.addEventListener('click', function () { setLang(l); buildAuth(); }); lr.appendChild(b);
+        gbtn.addEventListener('click', function () {
+            if (busy) return;
+            if (!auth && !initFirebase()) { msg.className = 'msgline'; msg.textContent = T('e_cfg'); return; }
+            busy = true; go.disabled = true; gbtn.disabled = true; msg.className = 'msgline info'; msg.textContent = T('connecting');
+            googleSignIn(function (res) {
+                busy = false; go.disabled = false; gbtn.disabled = false;
+                if (res.user) { startSession(res.user, null); return; }
+                msg.className = res.silent ? 'msgline info' : 'msgline'; msg.textContent = res.silent ? '' : (res.error || '');
+            });
         });
-        card.appendChild(lr);
         var apk = el('div', 'sub'); apk.style.marginTop = '14px';
-        var a = txt('a', null, T('getApp')); a.href = CFG.apk || '#'; a.style.color = 'var(--pd)'; apk.appendChild(a); card.appendChild(apk);
-        wrap.appendChild(card); root.appendChild(wrap);
+        var a = txt('a', null, T('getApp')); a.href = CFG.apk || '#'; a.style.color = 'var(--p)'; apk.appendChild(a); card.appendChild(apk);
+        wrap.appendChild(card); root.appendChild(wrap); void gmsg;
+    }
+    // Вхід через Google (Firebase). Спершу спливаюче вікно; якщо браузер його не дозволяє (деякі планшети й телефони) — перехід на сторінку Google й назад.
+    function googleSignIn(cb) {
+        var provider = new window.firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        auth.signInWithPopup(provider).then(function (cr) { cb({ user: cr.user }); }).catch(function (e) {
+            var c = (e && e.code) || '';
+            if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request' || c === 'auth/user-cancelled') { cb({ silent: true }); return; }
+            if (c === 'auth/popup-blocked' || c === 'auth/operation-not-supported-in-this-environment' || c === 'auth/web-storage-unsupported') {
+                try { auth.signInWithRedirect(provider); return; } catch (x) { /* нижче покажемо помилку */ }
+            }
+            cb({ error: fbError(e) });
+        });
     }
     function setLang(l) { lang = l; try { localStorage.setItem(LANG_KEY, l); } catch (e) { /* ignore */ } document.documentElement.lang = l; }
 
@@ -743,6 +782,7 @@
             var sv = txt('button', 'btn full', T('saveChanges')); sv.style.marginTop = '0'; sv.addEventListener('click', function () { var v = nm.value.trim(); if (!v) return; me.name = v; emit('register_or_update_user', { email: me.email, name: v, avatarUrl: me.avatarUrl || undefined }); toast(T('save')); });
             col.appendChild(sv);
             col.appendChild(txt('div', 'idline', T('callsApp')));
+            col.appendChild(txt('div', 'idline', 'Web ' + (WEB_BUILD.indexOf('__') === 0 ? 'dev' : WEB_BUILD)));
             var out = el('button', 'btn ghost full', IC.out); out.style.marginTop = '0'; out.appendChild(txt('span', null, T('logout'))); out.addEventListener('click', function () { doLogout(false); }); col.appendChild(out);
         }
         ui.refreshAccount = render; render();
@@ -1038,6 +1078,7 @@
     document.documentElement.lang = lang;
     if (initFirebase()) {
         var first = true;
+        try { auth.getRedirectResult().then(function (r) { if (r && r.user && first) { first = false; startSession(r.user, null); } }).catch(function () { /* помилку покаже наступна спроба входу */ }); } catch (e) { /* ignore */ }
         auth.onAuthStateChanged(function (u) {
             if (!first) return; first = false;
             if (u && u.email) startSession(u, null); else buildAuth();
