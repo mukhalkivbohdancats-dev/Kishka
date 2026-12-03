@@ -7,10 +7,10 @@ button { font: inherit; cursor: pointer; }
 input, textarea, select { font: inherit; }
 svg { display: block; fill: currentColor; }
 .hidden { display: none !important; }
-#root { height: 100%; }
+#root { height: 100%; height: 100dvh; }
 
 /* ---------- вхід / реєстрація ---------- */
-.auth { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.auth { min-height: 100%; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 20px; }
 .auth .card { width: 100%; max-width: 400px; background: #fff; border-radius: 24px; padding: 28px 22px 22px; box-shadow: 0 6px 30px rgba(111,50,226,.16); }
 .auth .logo { width: 88px; height: 88px; border-radius: 50%; margin: 0 auto 12px; display: block; object-fit: cover; background: var(--pl); }
 .auth h1 { text-align: center; margin: 0 0 4px; font-size: 24px; color: var(--p); }
@@ -29,12 +29,19 @@ svg { display: block; fill: currentColor; }
 .btn svg { width: 20px; height: 20px; }
 .msgline { min-height: 20px; margin-top: 10px; font-size: 14px; color: var(--red); text-align: center; }
 .msgline.info { color: var(--muted); }
-.langrow { display: flex; gap: 8px; justify-content: center; margin-top: 16px; }
+.langrow { display: flex; gap: 8px; justify-content: center; margin: 0 0 16px; }
 .langrow button { min-width: 52px; border: 1.5px solid var(--line); background: #fff; color: var(--muted); border-radius: 18px; padding: 7px 14px; font-weight: 700; }
 .langrow button.on { background: var(--pl); border-color: var(--p); color: var(--p); }
 
+/* кнопка «Продовжити з Google»: біла, з логотипом Google, одразу під мовами; під нею по центру маленьке «або» */
+.gbtn { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; height: 50px; border: 1px solid #DADCE0; border-radius: 14px; background: #fff; color: #1F1F1F; font-weight: 600; font-size: 16px; }
+.gbtn:hover { background: #F7F8FA; }
+.gbtn:disabled { opacity: .6; cursor: default; }
+.gbtn svg { width: 22px; height: 22px; flex: none; }
+.orword { text-align: center; color: #9A9AA8; font-size: 12px; margin: 10px 0 12px; }
+
 /* ---------- каркас ---------- */
-.app { height: 100%; display: flex; flex-direction: column; position: relative; }
+.app { height: 100%; height: 100dvh; display: flex; flex-direction: column; position: relative; }
 .main { flex: 1; min-height: 0; display: flex; position: relative; }
 .side { width: 380px; max-width: 100%; display: flex; flex-direction: column; background: var(--bg); border-right: 1px solid var(--line); min-height: 0; }
 .pane { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
@@ -119,7 +126,7 @@ svg { display: block; fill: currentColor; }
 .mention img { width: 30px; height: 30px; border-radius: 50%; background: #fff; object-fit: cover; }
 
 /* ---------- діалоги й меню ---------- */
-.ovl { position: fixed; inset: 0; background: rgba(20,14,50,.5); display: flex; align-items: center; justify-content: center; padding: 18px; z-index: 50; }
+.ovl { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(20,14,50,.5); display: flex; align-items: center; justify-content: center; padding: 18px; z-index: 50; }
 .dlg { background: #fff; border-radius: 22px; padding: 22px 22px 14px; width: 100%; max-width: 360px; box-shadow: 0 16px 50px rgba(0,0,0,.3); }
 .dlg h3 { margin: 0 0 8px; font-size: 20px; }
 .dlg p { margin: 0 0 10px; color: var(--muted); }
@@ -157,7 +164,7 @@ svg { display: block; fill: currentColor; }
 .bloxcard img { width: 120px; height: 120px; border-radius: 28px; background: #fff; object-fit: cover; }
 
 /* ---------- екран дзвінка ---------- */
-.callscr { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(56px + env(safe-area-inset-top, 0px)) 24px calc(48px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, #7A3FF0 0%, #4B1FB0 100%); color: #fff; text-align: center; }
+.callscr { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(56px + env(safe-area-inset-top, 0px)) 24px calc(48px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, #7A3FF0 0%, #4B1FB0 100%); color: #fff; text-align: center; }
 .callscr .who { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .callscr .nm { font-size: 28px; font-weight: 700; }
 .callscr .st { font-size: 17px; opacity: .88; min-height: 24px; }
@@ -175,7 +182,7 @@ svg { display: block; fill: currentColor; }
 /* ---------- телефон: один екран за раз ---------- */
 @media (max-width: 760px) {
     .side { width: 100%; border-right: 0; }
-    .pane { position: absolute; inset: 0; z-index: 10; display: none; }
+    .pane { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 10; display: none; }
     .app.inpane .pane { display: flex; }
     .app.inpane .side { display: none; }
     .app.inpane .nav { display: none; }
