@@ -109,6 +109,10 @@ dependencies {
     // Firebase (Auth, Firestore, Storage, Cloud Messaging для push-сповіщень)
     implementation(platform("com.google.firebase:firebase-bom:33.1.0"))
     implementation("com.google.firebase:firebase-auth-ktx")
+    // Вхід через Google (Credential Manager). Версії 1.2.x сумісні з compileSdk 34; 1.3.x вимагають compileSdk 35
+    implementation("androidx.credentials:credentials:1.2.2")
+    implementation("androidx.credentials:credentials-play-services-auth:1.2.2")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.0")
     implementation("com.google.firebase:firebase-firestore-ktx")
     implementation("com.google.firebase:firebase-storage-ktx")
     implementation("com.google.firebase:firebase-messaging-ktx")
