@@ -98,6 +98,11 @@ object Strings {
             "password" to "Пароль",
             "register_btn" to "Зареєструватися",
             "login_btn" to "Увійти",
+            "google_btn" to "Продовжити з Google",
+            "or_divider" to "або",
+            "google_not_configured" to "Вхід через Google ще не налаштовано: увімкніть Google у Firebase й оновіть google-services.json (див. інструкцію)",
+            "google_no_account" to "На цьому пристрої немає акаунта Google. Додайте його в налаштуваннях телефону",
+            "google_failed" to "Не вдалося увійти через Google. Спробуйте ще раз",
             "has_account" to "Вже є акаунт? Увійти",
             "no_account" to "Немає акаунта? Зареєструватися",
             "active_call" to "Активний дзвінок Kishka",
@@ -159,6 +164,11 @@ object Strings {
             "password" to "Пароль",
             "register_btn" to "Зарегистрироваться",
             "login_btn" to "Войти",
+            "google_btn" to "Продолжить с Google",
+            "or_divider" to "или",
+            "google_not_configured" to "Вход через Google ещё не настроен: включите Google в Firebase и обновите google-services.json (см. инструкцию)",
+            "google_no_account" to "На этом устройстве нет аккаунта Google. Добавьте его в настройках телефона",
+            "google_failed" to "Не удалось войти через Google. Попробуйте ещё раз",
             "has_account" to "Уже есть аккаунт? Войти",
             "no_account" to "Нет аккаунта? Зарегистрироваться",
             "active_call" to "Активный звонок Kishka",
@@ -220,6 +230,11 @@ object Strings {
             "password" to "Password",
             "register_btn" to "Register",
             "login_btn" to "Log In",
+            "google_btn" to "Continue with Google",
+            "or_divider" to "or",
+            "google_not_configured" to "Google sign-in is not set up yet: enable Google in Firebase and update google-services.json (see the guide)",
+            "google_no_account" to "There is no Google account on this device. Add one in the phone settings",
+            "google_failed" to "Could not sign in with Google. Please try again",
             "has_account" to "Already have an account? Sign In",
             "no_account" to "No account? Register",
             "active_call" to "Active Kishka Call",
@@ -1613,7 +1628,16 @@ fun AuthScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
                 LanguageSelector(currentLang = currentLang, onLangSelected = onLangChanged)
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Вхід і реєстрація через Google (без листа з підтвердженням): одразу під мовами; під кнопкою по центру маленьке «або»
+                GoogleSignInBlock(
+                    lang = currentLang,
+                    busy = isLoading,
+                    onBusy = { isLoading = it },
+                    onSuccess = { googleEmail, googleName -> onLoginSuccess(googleEmail, googleName) }
+                )
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
                     text = if (isRegisterMode) Strings.get("register_title", currentLang) else Strings.get("login_title", currentLang),
