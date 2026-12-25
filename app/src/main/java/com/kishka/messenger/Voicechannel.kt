@@ -29,8 +29,15 @@ import java.util.concurrent.TimeUnit
  * Адреса сервісу — CALL_SERVER_URL нижче. Якщо рядок порожній, канал вимкнений і все працює як раніше (через основний сервер).
  */
 object VoiceChannel {
-    /** Адреса сервісу Kishka-call на Render (wss://<назва-сервісу>.onrender.com). Змініть, якщо Render видав іншу. */
-    const val CALL_SERVER_URL = "wss://kishka-call.onrender.com"
+    /**
+     * Адреса сервісу Kishka-call (wss://...). Список адрес (основна + запасні) лежить у servers.json у репозиторії (див. ServerPool):
+     * після кожної невдалої спроби підключення береться наступна адреса зі списку.
+     */
+    val CALL_SERVER_URL: String
+        get() = ServerPool.callUrl(callFails)
+
+    /** Скільки підключень поспіль не вдалось (щоб перейти на запасну адресу сервісу дзвінків). */
+    @Volatile private var callFails = 0
 
     private const val RECONNECT_MIN_MS = 300L
     private const val RECONNECT_MAX_MS = 2500L
@@ -138,6 +145,7 @@ object VoiceChannel {
                         when (obj?.optString("t")) {
                             "hi" -> if (obj.optBoolean("ok", false)) {
                                 ready = true
+                                callFails = 0
                                 backoff = RECONNECT_MIN_MS
                             }
                             "peer" -> peerOn = obj.optBoolean("on", false)
@@ -172,6 +180,7 @@ object VoiceChannel {
         }
         ready = false
         peerOn = false
+        callFails++
         scheduleReconnect(myGen)
     }
 
