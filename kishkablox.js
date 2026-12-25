@@ -12,6 +12,7 @@
 //   blox_register   { email, nick, password }    -> { success, code?, nick? }
 //   blox_login      { email, nick, password }    -> { success, code?, nick? }
 //   blox_logout     { email }                    -> { success }
+//   blox_web_token  { email }                    -> { success, nick?, email?, token? }  (веб-месенджер: токен для сторінки гри, див. нижче)
 //   blox_search     { email, query }             -> { success, found, nick?, relation? }   relation: none|sent|incoming|friend
 //   blox_add_friend { email, nick }              -> { success, code?, relation? }
 //   blox_respond    { email, nick, accept }      -> { success, code? }
@@ -32,6 +33,7 @@
 // =====================================================================
 const crypto = require('crypto');
 const { createBloxGame } = require('./blox_game_server.js');
+const { createScpLab } = require('./scp_server.js');
 
 const NICK_MIN = 3;
 const NICK_MAX = 20;
@@ -125,7 +127,8 @@ const BLOX_REQUIRED_FILES = ['game.html', 'game.js', 'world.js', 'physics.js', '
 // Застосунок бере ці файли з телефона під такими іменами (Bloxgame.kt -> bloxImageModel), а в репозиторії вони лежать в Assets/
 const BLOX_ASSET_ALIASES = [
     { name: 'kishkablox.png', source: 'Kishkablox.png' },
-    { name: 'realistic_cars.jpg', source: 'Realistic_cars.jpg' }
+    { name: 'realistic_cars.jpg', source: 'Realistic_cars.jpg' },
+    { name: 'scp_logo.png', source: 'SCP_logo.png' }                 // аватарка гри SCP: Laboratory (Assets/SCP_logo.png; поки файла в репозиторії немає — просто пропускається)
 ];
 const BLOX_MAX_FILE_BYTES = 50 * 1024 * 1024;
 
@@ -533,8 +536,17 @@ module.exports = function initKishkaBlox(ctx) {
         console.error('KishkaBlox: ігровий сервер (blox_game_server.js) не запустився:', e && e.message);
     }
 
+    // SCP: Laboratory (scp_server.js): двері з кнопками й телепорти; кімнату й позиції гравців веде той самий ігровий сервіс
+    let scp = null;
+    try {
+        if (game) scp = createScpLab({ io, game });
+    } catch (e) {
+        console.error('KishkaBlox: сервер SCP: Laboratory (scp_server.js) не запустився:', e && e.message);
+    }
+
     io.on('connection', (socket) => {
         if (game) game.attach(socket);
+        if (scp) scp.attach(socket);
         // Повний стан для екрана: чи є акаунт, чи увійшов, а якщо так — друзі та запити
         on(socket, 'blox_status', async (data, done) => {
             const email = cleanEmail(data.email);
@@ -676,6 +688,22 @@ module.exports = function initKishkaBlox(ctx) {
             if (!acc) return done({ success: false, code: 'not_logged_in' });
             socket.userEmail = t.email;
             done({ success: true, nick: acc.nick, email: t.email });
+        });
+
+        // blox_web_token {email} -> {success, nick, email, token}: вкладка KishkaBlox у веб-месенджері (сайт) запускає гру. Користувач уже ввійшов
+        // у акаунт Kishka (сокет «називається» його поштою через identify) і в акаунт KishkaBlox (state 'in'), тому пароль не потрібен:
+        // сервер видає той самий короткий токен, що й blox_web_login, і сторінка гри входить за ним (blox_web_resume).
+        // Токен для ЧУЖОЇ пошти не видається: пошта в запиті має збігатися з поштою, під якою сокет ідентифікований.
+        on(socket, 'blox_web_token', async (data, done) => {
+            const email = cleanEmail(data.email);
+            if (!email) return done({ success: false, code: 'error' });
+            if (socket.userEmail && cleanEmail(socket.userEmail) !== email) return done({ success: false, code: 'error' });
+            const ipKey = webClientKey(socket);
+            if (tooManyFailures(ipKey)) return done({ success: false, code: 'too_many' });
+            const acc = await loggedInAccount(email);
+            if (!acc) { noteFailure(ipKey); return done({ success: false, code: 'not_logged_in' }); }
+            socket.userEmail = email;
+            done({ success: true, nick: acc.nick, email, token: webTokenIssue(email, acc.nick) });
         });
 
         on(socket, 'blox_web_logout', async (data, done) => {
