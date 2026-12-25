@@ -166,9 +166,14 @@ test('маніфест: усі файли гри (світ, фізика, кам
         assert.strictEqual(f.size, data.length);
         assert.strictEqual(f.sha256, crypto.createHash('sha256').update(data).digest('hex'), f.name);
     }
-    // game.html підключає саме ці скрипти
+    // кожна сторінка гри підключає свої скрипти: game.html — Realistic cars, scp.html (файли scp_*.js) — SCP: Laboratory
     const html = fs.readFileSync(path.join(GAME_DIR, 'game.html'), 'utf8');
-    for (const n of names.filter((x) => x.endsWith('.js'))) assert.ok(html.includes(`src="${n}"`), 'game.html не підключає ' + n);
+    const scpHtml = fs.readFileSync(path.join(GAME_DIR, 'scp.html'), 'utf8');
+    for (const n of names.filter((x) => x.endsWith('.js'))) {
+        const page = n.startsWith('scp_') ? scpHtml : html;
+        assert.ok(page.includes(`src="${n}"`), (n.startsWith('scp_') ? 'scp.html' : 'game.html') + ' не підключає ' + n);
+    }
+    assert.ok(names.includes('scp.html') && names.includes('scp_world.js') && names.includes('scp_game.js'), 'SCP: Laboratory є в маніфесті');
     // три машини й ресурси персонажа в моделях, які входять у маніфест
     const modelsSrc = fs.readFileSync(path.join(GAME_DIR, 'models.js'), 'utf8');
     for (const t of CAR_TYPES) assert.ok(modelsSrc.includes(t + ':'), 'немає моделі ' + t);
