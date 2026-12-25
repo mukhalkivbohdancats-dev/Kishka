@@ -54,6 +54,10 @@ import java.net.URL
 const val REALISTIC_CARS_URL =
     "https://raw.githubusercontent.com/mukhalkivbohdancats-dev/Kishka/main/Assets/Realistic_cars.jpg"
 
+/** Аватарка гри SCP: Laboratory: Assets/SCP_logo.png у репозиторії. */
+const val SCP_LOGO_URL =
+    "https://raw.githubusercontent.com/mukhalkivbohdancats-dev/Kishka/main/Assets/SCP_logo.png"
+
 /**
  * Установка й оновлення KishkaBlox на телефоні. Сервер (kishkablox.js) віддає список файлів гри з розмірами та sha256
  * (/blox/manifest.json) і самі файли (/blox/files/<ім'я>); застосунок качає їх у власну папку.
@@ -367,9 +371,10 @@ object BloxInstall {
 
     /**
      * Перед входом в гру: файли на місці й цілі (розмір + sha256)? Мережа не потрібна. Нову версію гра сама не качає:
-     * оновлення робиться кнопкою «Оновити». onDone(true) — можна вантажити game.html.
+     * оновлення робиться кнопкою «Оновити». onDone(true) — можна вантажити сторінку гри [entry] (game.html або scp.html;
+     * якщо гра SCP додана вже після встановлення, її файлів ще немає — тоді результат false і застосунок радить натиснути «Оновити»).
      */
-    fun verifyForPlay(context: Context, onDone: (Boolean) -> Unit) {
+    fun verifyForPlay(context: Context, entry: String = "game.html", onDone: (Boolean) -> Unit) {
         val app = context.applicationContext
         Thread({
             var ok = false
@@ -378,8 +383,8 @@ object BloxInstall {
                 val rec = installedRecord(app)
                 if (rec != null) {
                     val bad = firstBadFile(app, rec)
-                    if (bad == null && file(app, "game.html").exists()) ok = true
-                    else Log.w(TAG, "файли гри не пройшли перевірку: " + (bad ?: "game.html відсутній"))
+                    if (bad == null && file(app, "game.html").exists() && file(app, entry).exists()) ok = true
+                    else Log.w(TAG, "файли гри не пройшли перевірку: " + (bad ?: (entry + " відсутній")))
                 } else {
                     Log.w(TAG, "гра не встановлена")
                 }
