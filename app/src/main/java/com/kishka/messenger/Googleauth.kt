@@ -179,14 +179,14 @@ fun GoogleSignInBlock(
             },
             enabled = !busy,
             modifier = Modifier.fillMaxWidth().height(50.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.dp, Color(0xFFDADCE0)),
             colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = Color(0xFF1F1F1F))
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 Image(painter = painterResource(R.drawable.ic_google_g), contentDescription = null, modifier = Modifier.size(22.dp))
                 Spacer(modifier = Modifier.width(10.dp))
-                Text(Strings.get("google_btn", lang), fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(Strings.get("google_btn", lang), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
         Spacer(modifier = Modifier.height(10.dp))
