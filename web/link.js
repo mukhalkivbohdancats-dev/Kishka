@@ -5,7 +5,7 @@
     'use strict';
     var CFG = window.KishkaMessengerSite || {};
     var SERVER = (CFG.server || 'https://kishka.onrender.com').replace(/\/+$/, '');
-    var APK = CFG.apk || 'https://github.com/mukhalkivbohdancats-dev/Kishka/raw/main/apk/KishkaMessenger_V6.5.apk';
+    var APK = CFG.apk || 'https://github.com/mukhalkivbohdancats-dev/Kishka/releases/latest';
     var PACKAGE = 'com.kishka.messenger';
 
     var T = {
