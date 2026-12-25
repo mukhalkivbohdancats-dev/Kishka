@@ -20,9 +20,12 @@ window.KISHKA_MSG = {
         kishka: 'https://raw.githubusercontent.com/mukhalkivbohdancats-dev/Kishka/main/app/src/main/res/drawable/ic_launcher.png',
         kishkablox: 'https://raw.githubusercontent.com/mukhalkivbohdancats-dev/Kishka/main/Assets/Kishkablox.png',
         chatgpt: 'https://raw.githubusercontent.com/mukhalkivbohdancats-dev/Kishka/main/Assets/ChatGPT_logo.png',
-        gemini: 'https://raw.githubusercontent.com/mukhalkivbohdancats-dev/Kishka/main/Assets/Logo.png'
+        gemini: 'https://raw.githubusercontent.com/mukhalkivbohdancats-dev/Kishka/main/Assets/Logo.png',
+        realisticCars: 'https://raw.githubusercontent.com/mukhalkivbohdancats-dev/Kishka/main/Assets/Realistic_cars.jpg',
+        scp: 'https://raw.githubusercontent.com/mukhalkivbohdancats-dev/Kishka/main/Assets/SCP_logo.png'
     },
-    // Посилання на застосунок для Android (кнопка «Завантажити застосунок»)
-    apk: 'https://github.com/mukhalkivbohdancats-dev/Kishka/raw/main/apk/KishkaMessenger_V6.5.apk',
+    // «Завантажити застосунок»: сторінка download.html цього сайту САМА починає завантаження найновішого APK з розділу Releases репозиторію Kishka
+    // (там же є кнопка «Усі релізи» -> https://github.com/mukhalkivbohdancats-dev/Kishka/releases/latest). Папки apk/ більше немає.
+    apk: 'https://kishka-messenger.github.io/download.html',
     debug: false
 };
