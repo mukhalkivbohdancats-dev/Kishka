@@ -207,9 +207,13 @@
         [-1, 1].forEach(function (sx) {
             superEllipsoid(g, { c: [sx * 0.22, 4.64, 0.56], s: [0.07, 0.11, 0.05], n: 2, color: FEATURE, seg: [8, 6] });
         });
-        for (var i = -3; i <= 3; i++) {
-            var mx = i * 0.065;
-            sphere(g, [mx, 4.38 + 0.06 * (mx / 0.2) * (mx / 0.2), 0.56 - Math.abs(mx) * 0.2], 0.028, FEATURE, { seg: [6, 4] });
+        [-1, 1].forEach(function (sx) {
+            sphere(g, [sx * 0.22 + 0.025, 4.69, 0.598], 0.024, [0.97, 0.97, 1.0], { seg: [6, 4] });                          // блиск в оці — обличчя «живе»
+            superEllipsoid(g, { c: [sx * 0.22, 4.78, 0.565], s: [0.1, 0.022, 0.035], n: 2.2, rot: [0, 0, sx * -0.12], color: [HAIR[0] * 0.8, HAIR[1] * 0.8, HAIR[2] * 0.8], seg: [8, 4] });   // тонкі брови
+        });
+        for (var i = -6; i <= 6; i++) {                       // суцільна усмішка: щільний ряд перекритих крапок
+            var mx = i * 0.034;
+            sphere(g, [mx, 4.38 + 0.06 * (mx / 0.2) * (mx / 0.2), 0.56 - Math.abs(mx) * 0.2], 0.03, FEATURE, { seg: [6, 4] });
         }
         parts.head = g;
 
@@ -221,8 +225,13 @@
         g = newGeo();
         sphere(g, [0, 0, 0], 0.32, JACKET);
         capsule(g, { c: [0, -CHAR.foreArm / 2 + 0.1, 0], r: 0.29, h: CHAR.foreArm - 0.62, grad: [JACKET, JACKET_HI] });
+        cylinder(g, { c: [0, -CHAR.foreArm + 0.36, 0], r: 0.325, h: 0.2, color: JACKET_HI, seg: 14 });                     // манжета рукава
+        cylinder(g, { c: [0, -CHAR.foreArm + 0.27, 0], r: 0.3, h: 0.04, color: [0.15, 0.15, 0.18], seg: 14 });
         sphere(g, [0, -CHAR.foreArm - 0.02, 0.02], 0.35, SKIN);
         sphere(g, [0.18, -CHAR.foreArm - 0.1, 0.22], 0.12, SKIN);                                                         // великий палець
+        for (var f = 0; f < 4; f++) {                                                                                     // чотири пальці
+            capsule(g, { c: [-0.17 + f * 0.115, -CHAR.foreArm - 0.33 - (f === 1 || f === 2 ? 0.03 : 0), 0.14], r: 0.052, h: 0.16, rot: [-0.18, 0, 0], color: SKIN, seg: 6 });
+        }
         parts.foreArm = g;
 
         // Нога: чорні штани, світле взуття
@@ -235,6 +244,9 @@
         capsule(g, { c: [0, -CHAR.shin / 2 + 0.1, 0], r: 0.39, h: CHAR.shin - 0.7, color: PANTS });
         superEllipsoid(g, { c: [0, -CHAR.shin + 0.05, 0.28], s: [0.48, 0.3, 0.82], n: 2.4, color: SHOES, seg: [12, 8] });
         superEllipsoid(g, { c: [0, -CHAR.shin - 0.05, 0.28], s: [0.5, 0.09, 0.86], n: 3, color: [0.5, 0.5, 0.56], seg: [12, 4] });   // підошва
+        superEllipsoid(g, { c: [0, -CHAR.shin + 0.0, 0.92], s: [0.36, 0.2, 0.3], n: 2.4, color: [SHOES[0] * 0.92, SHOES[1] * 0.92, SHOES[2] * 0.92], seg: [10, 6] });   // носок
+        for (var lc = 0; lc < 3; lc++) box(g, { c: [0, -CHAR.shin + 0.325 - lc * 0.012, 0.2 + lc * 0.17], s: [0.2, 0.016, 0.035], color: [0.96, 0.96, 0.98] });   // шнурівка
+        superEllipsoid(g, { c: [0, -CHAR.shin + 0.12, -0.42], s: [0.36, 0.14, 0.1], n: 2.4, color: [0.18, 0.18, 0.2], seg: [8, 4] });                    // задник
         parts.shin = g;
 
         return { parts: parts, dims: CHAR };
@@ -458,6 +470,22 @@
     // Колесо: шина з рифленням і округлим плечем, литий диск зі спицями, гальмівний диск і маточина. Вісь — X, центр у (0,0,0).
     // Обидва боки однакові, тож праве колесо — те саме, що ліве.
     // =================================================================
+    // Матеріали для шейдера гри (game.js, uMat): код матеріалу вершини записано в ДОВЖИНУ її нормалі (шейдер ділить на довжину):
+    // 1 — лак кузова (за замовчуванням), 2 — хром і метал (світлі нейтральні кольори), 3 — матова гума й пластик (дуже темні кольори).
+    // Позначаються лише вершини з номера `from` — деталі, додані після оболонки кузова; сам лак оболонки лишається лаком.
+    function tagMaterials(g, from, wheel) {
+        var n = g.pos.length / 3, i, r, gg, b, mx, mn, lum, sat, k;
+        for (i = from || 0; i < n; i++) {
+            r = g.col[i * 3]; gg = g.col[i * 3 + 1]; b = g.col[i * 3 + 2];
+            mx = Math.max(r, gg, b); mn = Math.min(r, gg, b);
+            lum = 0.3 * r + 0.59 * gg + 0.11 * b; sat = mx > 0.001 ? (mx - mn) / mx : 0;
+            k = 1;
+            if (lum < 0.2) k = 3;
+            else if (sat < (wheel ? 0.14 : 0.1) && lum > (wheel ? 0.25 : 0.72)) k = 2;
+            if (k !== 1) { g.nrm[i * 3] *= k; g.nrm[i * 3 + 1] *= k; g.nrm[i * 3 + 2] *= k; }
+        }
+    }
+
     var TIRE = [0.05, 0.05, 0.055], TIRE_HI = [0.11, 0.11, 0.12], RIM = [0.82, 0.84, 0.88], RIM_DARK = [0.34, 0.35, 0.4], BRAKE = [0.42, 0.42, 0.45];
     function wheelGeo(radius, width, spokes) {
         var g = newGeo(), R = radius, W = width, hw = W / 2, k;
@@ -496,6 +524,7 @@
         });
         box(g, { c: [hw * 0.55, R * 0.3, R * 0.3], s: [0.14, R * 0.16, R * 0.2], color: [0.75, 0.12, 0.1] });
         box(g, { c: [-hw * 0.55, R * 0.3, R * 0.3], s: [0.14, R * 0.16, R * 0.2], color: [0.75, 0.12, 0.1] });
+        tagMaterials(g, 0, true);
         return g;
     }
 
@@ -531,8 +560,10 @@
             if (b2.body) appendGeo(body, b2.body);
             if (b2.glass) appendGeo(glass, b2.glass);
         });
+        var base = { body: body.pos.length / 3, parts: {} };
+        for (var bn in parts) if (parts[bn].geo) base.parts[bn] = parts[bn].geo.pos.length / 3;
         spec.build(body, glass, parts);
-        return { opaque: body, glass: glass, parts: parts, meshStats: { verts: body.pos.length / 3 } };
+        return { opaque: body, glass: glass, parts: parts, base: base, meshStats: { verts: body.pos.length / 3 } };
     }
 
     // =================================================================
@@ -1080,6 +1111,9 @@
         var m = assembleCar(def.spec());
         if (CAR_DETAILS[type]) CAR_DETAILS[type](m);
         addCommonDetails(m, def);
+        // матеріали: усе, що додано до оболонки кузова (решітки, хром, гума, пластик, лампи), отримує свій тип поверхні
+        tagMaterials(m.opaque, m.base.body, false);
+        for (var pn in m.parts) if (m.parts[pn].geo && m.base.parts[pn] !== undefined) tagMaterials(m.parts[pn].geo, m.base.parts[pn], false);
         var wheelPos = def.wheels.map(function (w) {
             return { x: w[0], y: def.wheelR, z: w[1], steer: !!w[2], flip: w[0] < 0 };
         });
