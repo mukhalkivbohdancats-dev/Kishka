@@ -545,7 +545,7 @@ test('збирання сайту: ті самі файли гри, що й у �
         assert.ok(fs.readFileSync(path.join(out, 'index.html'), 'utf8').includes(SOCKET_IO_CDN), 'сторінка входу бере ту саму версію socket.io');
         // адресу сервера можна підмінити змінною середовища
         const out2 = fs.mkdtempSync(path.join(os.tmpdir(), 'kishkablox-site2-'));
-        build(ROOT, out2, { server: 'https://example.org' });
+        build(ROOT, out2, { bloxServer: 'https://example.org' });
         assert.ok(/server:\s*'https:\/\/example\.org'/.test(fs.readFileSync(path.join(out2, 'web-config.js'), 'utf8')));
         fs.rmSync(out2, { recursive: true, force: true });
     } finally { fs.rmSync(out, { recursive: true, force: true }); }
@@ -564,4 +564,44 @@ test('Pages: workflow сайту має права, збирання й публ
     assert.ok(/server: 'https:\/\/kishka\.onrender\.com'/.test(cfg));
     // файли гри для застосунку беруться з blox_game/: у ній немає веб-файлів
     for (const f of fs.readdirSync(GAME_DIR)) assert.ok(!/^web-|^lobby|^index\.html$/.test(f), f);
+});
+
+// ------------------------------------------------------------------ сайт Kishka Messenger: KishkaBlox — вкладка месенджера, SCP, завантаження APK, запасні сервери
+test('збирання сайту (layout messenger): /blox/ веде на вкладку месенджера, є вкладка KishkaBlox, SCP з мостом, download.html, servers.json', () => {
+    const { build, SOCKET_IO_CDN } = require(path.join(ROOT, 'web', 'build-site.js'));
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'kishka-msite-'));
+    try {
+        build(ROOT, out, { layout: 'messenger', site: 'https://kishka-messenger.github.io' });
+        for (const f of ['index.html', 'app.js', 'app.css', 'messenger-blox.js', 'server-pool.js', 'download.html', 'servers.json', '404.html', 'blox/game.html', 'blox/scp.html', 'blox/scp_world.js', 'blox/scp_game.js', 'blox/servers.json', 'blox/server-pool.js']) {
+            assert.ok(fs.existsSync(path.join(out, f)), 'є ' + f);
+        }
+        // /blox/ — не окремий сайт, а перехід на вкладку KishkaBlox месенджера
+        const lobby = fs.readFileSync(path.join(out, 'blox', 'index.html'), 'utf8');
+        assert.ok(/url=\.\.\/index\.html#blox/.test(lobby) && !/loginView/.test(lobby));
+        // «Вийти з гри» повертає на вкладку месенджера
+        assert.ok(/home: '\.\.\/index\.html#blox'/.test(fs.readFileSync(path.join(out, 'blox', 'web-config.js'), 'utf8')));
+        // обидві сторінки ігор мають міст рівно один раз, SCP — зі своїм id гри
+        const cars = fs.readFileSync(path.join(out, 'blox', 'game.html'), 'utf8');
+        const scp = fs.readFileSync(path.join(out, 'blox', 'scp.html'), 'utf8');
+        for (const h of [cars, scp]) assert.strictEqual(h.split('web-bridge.js').length, 2);
+        assert.ok(scp.includes("KISHKA_WEB_GAME = 'scp_laboratory'") && !cars.includes('KISHKA_WEB_GAME'));
+        assert.ok(scp.indexOf('web-bridge.js') < scp.indexOf('<script src="scp_world.js">') && scp.includes(SOCKET_IO_CDN));
+        assert.ok(fs.readFileSync(path.join(GAME_DIR, 'scp.html'), 'utf8').indexOf('web-bridge') < 0, 'scp.html застосунку не змінено');
+        // сторінка месенджера підключає вкладку KishkaBlox і вибір сервера раніше за app.js
+        const idx = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
+        assert.ok(idx.indexOf('server-pool.js') > 0 && idx.indexOf('messenger-blox.js') > idx.indexOf('server-pool.js') && idx.indexOf('app.js') > idx.indexOf('messenger-blox.js'));
+        // посилання «Завантажити застосунок» веде на download.html, а та — на Releases (папки apk/ більше немає)
+        assert.ok(/apk: 'https:\/\/kishka-messenger\.github\.io\/download\.html'/.test(fs.readFileSync(path.join(out, 'messenger-config.js'), 'utf8')) || /download\.html/.test(fs.readFileSync(path.join(out, 'messenger-config.js'), 'utf8')));
+        const dl = fs.readFileSync(path.join(out, 'download.html'), 'utf8');
+        assert.ok(/REPO = 'mukhalkivbohdancats-dev\/Kishka'/.test(dl) && /ASSET = 'KishkaMessenger\.apk'/.test(dl) && /api\.github\.com\/repos\//.test(dl) && /\/releases\/latest/.test(dl) && /releases\/latest\/download\/KishkaMessenger\.apk/.test(dl) && !/\/apk\//.test(dl));
+        const servers = JSON.parse(fs.readFileSync(path.join(out, 'servers.json'), 'utf8'));
+        assert.ok(Array.isArray(servers.main) && servers.main[0] === 'https://kishka.onrender.com' && Array.isArray(servers.call));
+    } finally { fs.rmSync(out, { recursive: true, force: true }); }
+});
+
+test('Release: workflow збирання APK публікує файл у GitHub Releases, а не в папку apk/; постійне ім\'я файла для сайту', () => {
+    const y = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'build.yml'), 'utf8');
+    assert.ok(/gh release (create|upload)/.test(y) && /KishkaMessenger\.apk/.test(y) && /contents: write/.test(y));
+    assert.ok(!/git (add|commit|push)/.test(y) && !/mkdir -p apk/.test(y), 'APK не комітиться в репозиторій');
+    assert.ok(!/KishkaMessenger_V6\.[0-9]\.apk/.test(fs.readFileSync(path.join(ROOT, 'web', 'link.js'), 'utf8')) && !/\/apk\//.test(fs.readFileSync(path.join(ROOT, 'web', 'messenger-config.js'), 'utf8')));
 });
