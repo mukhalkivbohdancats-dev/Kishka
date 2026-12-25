@@ -10,13 +10,14 @@
     var WEB_BUILD = '__BUILD__';          // підставляється під час збирання сайту (web/build-site.js); показується в «Акаунті»
     var CFG = window.KISHKA_MSG || {};
     var SERVER = String(CFG.server || 'https://kishka.onrender.com').replace(/\/+$/, '');
+    var SERVER_LIST = [SERVER], serverReady = false;     // список і вибір сервера (основний / запасний): web/server-pool.js, servers.json
     var ICONS = CFG.icons || {};
     var root = document.getElementById('root');
 
     // ------------------------------------------------------------------ тексти
     var TX = {
         uk: { app: 'Kishka Messenger', login: 'Вхід', register: 'Реєстрація', name: 'Ім\u2019я', email: 'Пошта', pass: 'Пароль', enter: 'Увійти', create: 'Створити акаунт',
-            sub: 'Месенджер Kishka у браузері', chats: 'Чати', contacts: 'Контакти', account: 'Акаунт', addContact: 'Додати контакт', addBy: 'Пошта або ID користувача', add: 'Додати',
+            sub: 'Месенджер Kishka', chats: 'Чати', contacts: 'Контакти', account: 'Акаунт', addContact: 'Додати контакт', addBy: 'Пошта або ID користувача', add: 'Додати',
             noContacts: 'Контактів ще немає. Додайте першого — за поштою або ID.', noMsgs: 'Повідомлень ще немає', typeMsg: 'Повідомлення', typing: 'пише\u2026',
             online: 'в мережі', min: 'хв', send: 'Надіслати', attach: 'Прикріпити файл', del: 'Видалити для всіх', copy: 'Копіювати', delContact: 'Видалити контакт',
             confirmDel: 'Видалити це повідомлення для всіх?', confirmDelContact: 'Видалити контакт?', yes: 'Так', no: 'Ні', ok: 'OK', cancel: 'Скасувати', close: 'Закрити',
@@ -36,7 +37,7 @@
             e_net: 'Немає інтернету', e_many: 'Забагато спроб. Зачекайте', e_cfg: 'Вхід не налаштовано: перевірте Firebase у messenger-config.js', e_key: 'Firebase відхилив ключ API. Зареєструйте веб-застосунок у Firebase (див. інструкцію)', e_domain: 'Домен цього сайту не дозволено у Firebase: додайте його в Authentication -> Settings -> Authorized domains',
             banned: 'Ваш акаунт було забанено', aiOff: 'Доступ до цього ШІ вимкнено', empty: 'Порожньо', today: 'Сьогодні', yesterday: 'Вчора', delMsgFail: 'Видаляти можна лише свої повідомлення' },
         ru: { app: 'Kishka Messenger', login: 'Вход', register: 'Регистрация', name: 'Имя', email: 'Почта', pass: 'Пароль', enter: 'Войти', create: 'Создать аккаунт',
-            sub: 'Мессенджер Kishka в браузере', chats: 'Чаты', contacts: 'Контакты', account: 'Аккаунт', addContact: 'Добавить контакт', addBy: 'Почта или ID пользователя', add: 'Добавить',
+            sub: 'Мессенджер Kishka', chats: 'Чаты', contacts: 'Контакты', account: 'Аккаунт', addContact: 'Добавить контакт', addBy: 'Почта или ID пользователя', add: 'Добавить',
             noContacts: 'Контактов пока нет. Добавьте первого — по почте или ID.', noMsgs: 'Сообщений пока нет', typeMsg: 'Сообщение', typing: 'пишет\u2026',
             online: 'в сети', min: 'мин', send: 'Отправить', attach: 'Прикрепить файл', del: 'Удалить для всех', copy: 'Копировать', delContact: 'Удалить контакт',
             confirmDel: 'Удалить это сообщение для всех?', confirmDelContact: 'Удалить контакт?', yes: 'Да', no: 'Нет', ok: 'OK', cancel: 'Отмена', close: 'Закрыть',
@@ -56,7 +57,7 @@
             e_net: 'Нет интернета', e_many: 'Слишком много попыток. Подождите', e_cfg: 'Вход не настроен: проверьте Firebase в messenger-config.js', e_key: 'Firebase отклонил ключ API. Зарегистрируйте веб-приложение в Firebase (см. инструкцию)', e_domain: 'Домен этого сайта не разрешён в Firebase: добавьте его в Authentication -> Settings -> Authorized domains',
             banned: 'Ваш аккаунт был забанен', aiOff: 'Доступ к этому ИИ отключён', empty: 'Пусто', today: 'Сегодня', yesterday: 'Вчера', delMsgFail: 'Удалять можно только свои сообщения' },
         en: { app: 'Kishka Messenger', login: 'Sign in', register: 'Register', name: 'Name', email: 'Email', pass: 'Password', enter: 'Sign in', create: 'Create account',
-            sub: 'Kishka messenger in your browser', chats: 'Chats', contacts: 'Contacts', account: 'Account', addContact: 'Add contact', addBy: 'Email or user ID', add: 'Add',
+            sub: 'Kishka messenger', chats: 'Chats', contacts: 'Contacts', account: 'Account', addContact: 'Add contact', addBy: 'Email or user ID', add: 'Add',
             noContacts: 'No contacts yet. Add the first one by email or ID.', noMsgs: 'No messages yet', typeMsg: 'Message', typing: 'typing\u2026',
             online: 'online', min: 'min', send: 'Send', attach: 'Attach a file', del: 'Delete for everyone', copy: 'Copy', delContact: 'Delete contact',
             confirmDel: 'Delete this message for everyone?', confirmDelContact: 'Delete this contact?', yes: 'Yes', no: 'No', ok: 'OK', cancel: 'Cancel', close: 'Close',
@@ -111,6 +112,8 @@
         mic: '<svg viewBox="0 0 24 24"><path d="M12 14c1.660 0 2.990-1.340 2.990-3L15 5c0-1.660-1.340-3-3-3S9 3.340 9 5v6c0 1.660 1.340 3 3 3zm5.300-3c0 3-2.540 5.100-5.300 5.100S6.700 14 6.700 11H5c0 3.410 2.720 6.230 6 6.720V21h2v-3.280c3.280-.480 6-3.300 6-6.720z"/></svg>',
         micoff: '<svg viewBox="0 0 24 24"><path d="M19 11h-1.700c0 .740-.160 1.430-.430 2.050l1.230 1.230c.560-.980.900-2.090.900-3.280zm-4.020-.170c0-.060.020-.110.020-.170V5c0-1.660-1.340-3-3-3S9 3.340 9 5v.180l5.980 5.990zM4.270 3 3 4.270l6.010 6.010V11c0 1.660 1.330 3 2.990 3 .220 0 .440-.030.650-.080l1.660 1.660c-.710.330-1.500.520-2.310.520-2.760 0-5.300-2.100-5.300-5.100H5c0 3.410 2.720 6.230 6 6.720V21h2v-3.280c.910-.130 1.770-.450 2.540-.900L19.730 21 21 19.730z"/></svg>',
         padd: '<svg viewBox="0 0 24 24"><path d="M15 12c2.210 0 4-1.790 4-4s-1.790-4-4-4-4 1.790-4 4 1.790 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2zm9 4c-2.670 0-8 1.340-8 4v2h16v-2c0-2.660-5.330-4-8-4z"/></svg>',
+        eye: '<svg viewBox="0 0 24 24"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>',
+        eyeoff: '<svg viewBox="0 0 24 24"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46A11.8 11.8 0 0 0 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78 3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></svg>',
         down: '<svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2z"/></svg>',
         broom: '<svg viewBox="0 0 24 24"><path d="M19.400 4.600 15.700 8.300 14 6.600 17.700 2.900 16.300 1.500 12.600 5.200 11 3.500 8 6.500l1.500 1.500L3 14.500V21h6.500l6.500-6.500 1.500 1.500 3-3-1.700-1.700 3.700-3.700z"/></svg>'
     };
@@ -134,7 +137,12 @@
         var e1 = cleanEmail(a).split('.').join('_dot_'), e2 = cleanEmail(b).split('.').join('_dot_');
         return e1 < e2 ? e1 + '_' + e2 : e2 + '_' + e1;
     }
-    function absUrl(u) { if (!u) return ''; return /^https?:/i.test(u) ? u : SERVER + u; }
+    function absUrl(u) {
+        if (!u) return '';
+        if (!/^https?:/i.test(u)) return SERVER + u;
+        for (var i = 0; i < SERVER_LIST.length; i++) if (SERVER_LIST[i] !== SERVER && u.indexOf(SERVER_LIST[i] + '/') === 0) return SERVER + u.slice(SERVER_LIST[i].length);   // посилання на мертвий сервер -> на активний
+        return u;
+    }
     function avatarOf(u) { return (u && u.avatarUrl) ? absUrl(u.avatarUrl) : ICONS.kishka; }
     function uid8() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
     function dbg() { if (CFG.debug && window.console) console.log.apply(console, arguments); }
@@ -209,11 +217,21 @@
 
     function connectSocket(afterConnect) {
         if (typeof window.io !== 'function') { notice(T('netErr')); return; }
+        // Спершу обираємо сервер: основний (до 5 хвилин на «прокидання»), а якщо не відповів — запасний зі servers.json
+        if (!serverReady && window.KishkaServers) {
+            setStatus(T('connecting'));
+            window.KishkaServers.resolve({ file: 'servers.json', fallback: [SERVER], onWait: function () { setStatus(T('waking')); } }).then(function (r) {
+                SERVER = r.base; SERVER_LIST = r.list; serverReady = true; connectSocket(afterConnect);
+            });
+            return;
+        }
         if (socket) { try { socket.off(); socket.disconnect(); } catch (e) { /* ignore */ } }
         var wake = setTimeout(function () { if (!online && ui.status) setStatus(T('waking')); }, 3500);
         socket = window.io(SERVER, { transports: ['websocket', 'polling'], reconnection: true, reconnectionDelay: 800, reconnectionDelayMax: 4000, timeout: 25000 });
+        socket.on('blox_update', function () { if (ui.bloxTab) ui.bloxTab.refresh(); });
         socket.on('connect', function () {
             online = true; clearTimeout(wake); setStatus('');
+            if (ui.bloxTab) ui.bloxTab.refresh();
             socket.emit('identify', { email: me.email });
             socket.emit('register_or_update_user', { email: me.email, name: me.name, avatarUrl: me.avatarUrl || undefined });
             socket.emit('presence_state', { email: me.email, active: !document.hidden });
@@ -343,6 +361,7 @@
     }
     function startSession(user, name) {
         me = { email: cleanEmail(user.email), name: name || user.displayName || cleanEmail(user.email).split('@')[0], avatarUrl: null, uid: null };
+        if (/^#blox/i.test(location.hash || '')) tab = 'blox';      // «Вийти з гри» повертає сюди, на вкладку KishkaBlox
         cacheLoad(); loadCalls(); buildMain(); connectSocket(function () { loadMyProfile(function () { buildMainRefresh(); loadContacts(); loadPresence(); handleDeepLink(); }); });
     }
     function doLogout(silent) {
@@ -357,6 +376,7 @@
 
     // ------------------------------------------------------------------ екран входу
     function buildAuth() {
+        if (ui && ui.bloxTab) { ui.bloxTab.destroy(); }
         clear(root); ui = {};
         var wrap = el('div', 'auth'), card = el('div', 'card');
         var logo = el('img', 'logo'); logo.src = ICONS.kishka || 'logo_watermark.png'; logo.alt = '';
@@ -380,8 +400,11 @@
         var fName = el('input', 'fld hidden'); fName.placeholder = T('name'); fName.maxLength = 40; fName.autocomplete = 'name';
         var fMail = el('input', 'fld'); fMail.type = 'email'; fMail.placeholder = T('email'); fMail.autocomplete = 'email'; fMail.autocapitalize = 'off';
         var fPass = el('input', 'fld'); fPass.type = 'password'; fPass.placeholder = T('pass'); fPass.autocomplete = 'current-password';
+        var pwrow = el('div', 'pwrow'), eye = el('button', 'eye'); eye.type = 'button'; eye.innerHTML = IC.eye;
+        eye.addEventListener('click', function () { var show = fPass.type === 'password'; fPass.type = show ? 'text' : 'password'; eye.innerHTML = show ? IC.eyeoff : IC.eye; });
+        pwrow.appendChild(fPass); pwrow.appendChild(eye);
         var go = txt('button', 'btn full', T('enter')), msg = el('div', 'msgline');
-        card.appendChild(fName); card.appendChild(fMail); card.appendChild(fPass); card.appendChild(go); card.appendChild(msg);
+        card.appendChild(fName); card.appendChild(fMail); card.appendChild(pwrow); card.appendChild(go); card.appendChild(msg);
         function setMode(m) {
             mode = m; b1.className = m === 'login' ? 'on' : ''; b2.className = m === 'register' ? 'on' : '';
             fName.classList.toggle('hidden', m === 'login'); go.textContent = m === 'login' ? T('enter') : T('create'); msg.textContent = '';
@@ -451,6 +474,7 @@
     }
     function buildMainRefresh() { if (ui.refreshAccount) ui.refreshAccount(); refreshLists(); }
     function setTab(t) {
+        if (ui.bloxTab) { ui.bloxTab.destroy(); ui.bloxTab = null; }
         tab = t; var bs = ui.nav.querySelectorAll('button');
         for (var i = 0; i < bs.length; i++) bs[i].className = bs[i].dataset.tab === t ? 'on' : '';
         ui.app.classList.remove('inpane'); clear(ui.main); ui.list = null; ui.msgs = null; ui.head = null; ui.refreshAccount = null; ui.refreshCalls = null;
@@ -739,11 +763,15 @@
     function aiFail(p, err) { var st = ai[p]; st.busy = false; clearInterval(st.timer); renderAi(p); notice(err || T('netErr')); }
 
     // ------------------------------------------------------------------ вкладка KishkaBlox
+    // Вкладка KishkaBlox — та сама, що у застосунку (web/messenger-blox.js): вхід за ніком, друзі, плитки ігор, запуск гри. Не окремий сайт.
     function buildBloxTab() {
-        var pane = el('div', 'pane full'), top = el('div', 'topbar'); top.appendChild(txt('h2', null, 'KishkaBlox')); pane.appendChild(top);
-        var card = el('div', 'bloxcard'), im = el('img'); im.src = ICONS.kishkablox; im.alt = ''; card.appendChild(im);
-        card.appendChild(txt('div', null, T('bloxText'))); var a = txt('a', 'btn', T('openBlox')); a.href = CFG.bloxSite || '#'; a.target = '_blank'; a.rel = 'noopener'; a.style.textDecoration = 'none';
-        card.appendChild(a); pane.appendChild(card); ui.main.appendChild(pane);
+        var host = el('div', 'pane bloxhost'); ui.main.appendChild(host);
+        if (!window.KishkaBloxTab) { host.appendChild(txt('div', 'empty', T('netErr'))); return; }
+        ui.bloxTab = window.KishkaBloxTab.build(host, {
+            el: el, txt: txt, clear: clear, lang: function () { return lang; },
+            email: me.email, name: me.name, avatarUrl: me.avatarUrl ? absUrl(me.avatarUrl) : '',
+            cfg: CFG, emit: emit, notice: notice, dialog: dialog
+        });
     }
 
     // ------------------------------------------------------------------ вкладка «Акаунт» (як AccountTab у застосунку)
