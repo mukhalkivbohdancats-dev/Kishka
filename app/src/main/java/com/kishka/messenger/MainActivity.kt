@@ -15,6 +15,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -100,6 +106,9 @@ object Strings {
             "login_btn" to "Увійти",
             "google_btn" to "Продовжити з Google",
             "or_divider" to "або",
+            "auth_sub" to "Месенджер Kishka",
+            "auth_tab_login" to "Вхід",
+            "auth_tab_register" to "Реєстрація",
             "google_not_configured" to "Вхід через Google ще не налаштовано: увімкніть Google у Firebase й оновіть google-services.json (див. інструкцію)",
             "google_no_account" to "На цьому пристрої немає акаунта Google. Додайте його в налаштуваннях телефону",
             "google_failed" to "Не вдалося увійти через Google. Спробуйте ще раз",
@@ -166,6 +175,9 @@ object Strings {
             "login_btn" to "Войти",
             "google_btn" to "Продолжить с Google",
             "or_divider" to "или",
+            "auth_sub" to "Мессенджер Kishka",
+            "auth_tab_login" to "Вход",
+            "auth_tab_register" to "Регистрация",
             "google_not_configured" to "Вход через Google ещё не настроен: включите Google в Firebase и обновите google-services.json (см. инструкцию)",
             "google_no_account" to "На этом устройстве нет аккаунта Google. Добавьте его в настройках телефона",
             "google_failed" to "Не удалось войти через Google. Попробуйте ещё раз",
@@ -232,6 +244,9 @@ object Strings {
             "login_btn" to "Log In",
             "google_btn" to "Continue with Google",
             "or_divider" to "or",
+            "auth_sub" to "Kishka messenger",
+            "auth_tab_login" to "Sign in",
+            "auth_tab_register" to "Register",
             "google_not_configured" to "Google sign-in is not set up yet: enable Google in Firebase and update google-services.json (see the guide)",
             "google_no_account" to "There is no Google account on this device. Add one in the phone settings",
             "google_failed" to "Could not sign in with Google. Please try again",
@@ -1589,6 +1604,125 @@ fun CallsTab(
     }
 }
 
+// ---- Екран входу: той самий вигляд, що й на сайті (web/messenger-style.css): біла картка, мови, кнопка Google, вкладки «Вхід | Реєстрація» ----
+internal val AuthMuted = Color(0xFF6B6B7B)
+internal val AuthLine = Color(0xFFE7E3F4)
+internal val AuthFieldBorder = Color(0xFFCFC9E4)
+
+@Composable
+private fun AuthLangPills(currentLang: String, onLangChanged: (String) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+    ) {
+        listOf("uk", "ru", "en").forEach { code ->
+            val on = currentLang == code
+            val shape = RoundedCornerShape(18.dp)
+            Box(
+                modifier = Modifier
+                    .widthIn(min = 52.dp)
+                    .clip(shape)
+                    .background(if (on) ViberLightPurple else Color.White)
+                    .border(1.5.dp, if (on) ViberPurple else AuthLine, shape)
+                    .clickable { onLangChanged(code) }
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = code.uppercase(),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (on) ViberPurple else AuthMuted
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuthTabs(isRegister: Boolean, lang: String, onSelect: (Boolean) -> Unit) {
+    val outer = RoundedCornerShape(14.dp)
+    val inner = RoundedCornerShape(11.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ViberLightPurple, outer)
+            .padding(4.dp)
+    ) {
+        listOf(false to "auth_tab_login", true to "auth_tab_register").forEach { (reg, key) ->
+            val on = reg == isRegister
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .then(if (on) Modifier.shadow(2.dp, inner) else Modifier)
+                    .background(if (on) Color.White else Color.Transparent, inner)
+                    .clickable { onSelect(reg) }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = Strings.get(key, lang),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = if (on) ViberPurple else AuthMuted,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AuthField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    keyboardType: KeyboardType,
+    isPassword: Boolean = false,
+    showPassword: Boolean = false,
+    onTogglePassword: (() -> Unit)? = null
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+            .height(52.dp)
+            .background(Color.White, shape)
+            .border(1.5.dp, if (focused) ViberPurple else AuthFieldBorder, shape)
+            .padding(start = 16.dp, end = if (onTogglePassword != null) 4.dp else 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) {
+                Text(placeholder, fontSize = 16.sp, color = Color(0xFF9A9AA8), maxLines = 1)
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 16.sp, color = Color(0xFF1C1B1F)),
+                cursorBrush = SolidColor(ViberPurple),
+                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                visualTransformation = if (isPassword && !showPassword) PasswordVisualTransformation() else VisualTransformation.None,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { focused = it.isFocused }
+            )
+        }
+        if (onTogglePassword != null) {
+            IconButton(onClick = onTogglePassword) {
+                Icon(
+                    if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = null,
+                    tint = Color.Gray
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AuthScreen(
@@ -1605,169 +1739,172 @@ fun AuthScreen(
     var showPassword by remember { mutableStateOf(false) }
     var canResend by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val cardShape = RoundedCornerShape(24.dp)
 
     Scaffold { padding ->
         // Прокручується: на низьких екранах і в горизонтальному положенні всі поля й кнопки доступні
         Box(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize().background(ViberBg).padding(padding),
             contentAlignment = Alignment.Center
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 480.dp)
+                    .widthIn(max = 440.dp)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(20.dp)
             ) {
-                AsyncImage(
-                    model = DEFAULT_AVATAR_URL,
-                    contentDescription = "Logo",
-                    modifier = Modifier.size(80.dp).clip(CircleShape)
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-                LanguageSelector(currentLang = currentLang, onLangSelected = onLangChanged)
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Вхід і реєстрація через Google (без листа з підтвердженням): одразу під мовами; під кнопкою по центру маленьке «або»
-                GoogleSignInBlock(
-                    lang = currentLang,
-                    busy = isLoading,
-                    onBusy = { isLoading = it },
-                    onSuccess = { googleEmail, googleName -> onLoginSuccess(googleEmail, googleName) }
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = if (isRegisterMode) Strings.get("register_title", currentLang) else Strings.get("login_title", currentLang),
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = ViberPurple
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                if (isRegisterMode) {
-                    OutlinedTextField(
-                        value = displayName,
-                        onValueChange = { displayName = it },
-                        label = { Text(Strings.get("ask_name", currentLang)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                }
-
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it.trim() },
-                    label = { Text(Strings.get("enter_email", currentLang)) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text(Strings.get("password", currentLang)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    trailingIcon = {
-                        IconButton(onClick = { showPassword = !showPassword }) {
-                            Icon(
-                                if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = null,
-                                tint = Color.Gray
-                            )
-                        }
-                    }
-                )
-
-                if (infoMessage.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(infoMessage, color = ViberPurple, fontSize = 13.sp)
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Button(
-                    onClick = {
-                        if (email.contains("@") && password.length >= 6) {
-                            isLoading = true
-                            infoMessage = ""
-                            canResend = false
-                            if (isRegisterMode) {
-                                AuthManager.registerUser(email, password, displayName, currentLang) { success, msg ->
-                                    isLoading = false
-                                    if (success) {
-                                        infoMessage = msg ?: AppText.tr(context, "confirm_sent")
-                                        isRegisterMode = false
-                                    } else {
-                                        Notice.show(msg ?: AppText.tr(context, "error_generic"))
-                                    }
-                                }
-                            } else {
-                                AuthManager.loginUser(email, password, currentLang) { success, msg ->
-                                    isLoading = false
-                                    if (success) {
-                                        onLoginSuccess(email, displayName)
-                                    } else {
-                                        canResend = AuthManager.lastErrorCode == "unverified"
-                                        Notice.show(msg ?: AppText.tr(context, "login_error"))
-                                    }
-                                }
-                            }
-                        } else {
-                            Notice.show(AppText.tr(context, "check_credentials"))
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ViberPurple),
-                    enabled = !isLoading
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(10.dp, cardShape, clip = false, ambientColor = Color(0x296F32E2), spotColor = Color(0x296F32E2))
+                        .background(Color.White, cardShape)
+                        .padding(start = 22.dp, end = 22.dp, top = 28.dp, bottom = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
-                    } else {
-                        Text(
-                            if (isRegisterMode) Strings.get("register_btn", currentLang) else Strings.get("login_btn", currentLang),
-                            fontSize = 16.sp,
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                if (canResend && !isRegisterMode) {
-                    TextButton(
-                        onClick = {
-                            isLoading = true
-                            AuthManager.resendVerificationEmail(email, password, currentLang) { _, msg ->
-                                isLoading = false
-                                Notice.show(msg ?: "")
-                            }
-                        },
-                        enabled = !isLoading
-                    ) {
-                        Text(Strings.get("resend_verification", currentLang), color = ViberPurple, textAlign = TextAlign.Center)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                TextButton(onClick = {
-                    isRegisterMode = !isRegisterMode
-                    canResend = false
-                }) {
+                    AsyncImage(
+                        model = DEFAULT_AVATAR_URL,
+                        contentDescription = "Logo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(88.dp).clip(CircleShape).background(ViberLightPurple)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        if (isRegisterMode) Strings.get("has_account", currentLang) else Strings.get("no_account", currentLang),
+                        text = "Kishka Messenger",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
                         color = ViberPurple,
                         textAlign = TextAlign.Center
                     )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = Strings.get("auth_sub", currentLang),
+                        fontSize = 14.sp,
+                        color = AuthMuted,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    // 1) мови
+                    AuthLangPills(currentLang = currentLang, onLangChanged = onLangChanged)
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 2) Google: одразу під мовами, без листа з підтвердженням; під кнопкою по центру маленьке «або»
+                    GoogleSignInBlock(
+                        lang = currentLang,
+                        busy = isLoading,
+                        onBusy = { isLoading = it },
+                        onSuccess = { googleEmail, googleName -> onLoginSuccess(googleEmail, googleName) }
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // 3) вкладки «Вхід | Реєстрація» і поля — як на сайті
+                    AuthTabs(
+                        isRegister = isRegisterMode,
+                        lang = currentLang,
+                        onSelect = {
+                            isRegisterMode = it
+                            canResend = false
+                            infoMessage = ""
+                        }
+                    )
+
+                    if (isRegisterMode) {
+                        AuthField(
+                            value = displayName,
+                            onValueChange = { displayName = it },
+                            placeholder = Strings.get("ask_name", currentLang),
+                            keyboardType = KeyboardType.Text
+                        )
+                    }
+                    AuthField(
+                        value = email,
+                        onValueChange = { email = it.trim() },
+                        placeholder = Strings.get("enter_email", currentLang),
+                        keyboardType = KeyboardType.Email
+                    )
+                    AuthField(
+                        value = password,
+                        onValueChange = { password = it },
+                        placeholder = Strings.get("password", currentLang),
+                        keyboardType = KeyboardType.Password,
+                        isPassword = true,
+                        showPassword = showPassword,
+                        onTogglePassword = { showPassword = !showPassword }
+                    )
+
+                    Button(
+                        onClick = {
+                            if (email.contains("@") && password.length >= 6) {
+                                isLoading = true
+                                infoMessage = ""
+                                canResend = false
+                                if (isRegisterMode) {
+                                    AuthManager.registerUser(email, password, displayName, currentLang) { success, msg ->
+                                        isLoading = false
+                                        if (success) {
+                                            infoMessage = msg ?: AppText.tr(context, "confirm_sent")
+                                            isRegisterMode = false
+                                        } else {
+                                            Notice.show(msg ?: AppText.tr(context, "error_generic"))
+                                        }
+                                    }
+                                } else {
+                                    AuthManager.loginUser(email, password, currentLang) { success, msg ->
+                                        isLoading = false
+                                        if (success) {
+                                            onLoginSuccess(email, displayName)
+                                        } else {
+                                            canResend = AuthManager.lastErrorCode == "unverified"
+                                            Notice.show(msg ?: AppText.tr(context, "login_error"))
+                                        }
+                                    }
+                                }
+                            } else {
+                                Notice.show(AppText.tr(context, "check_credentials"))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp).height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ViberPurple),
+                        enabled = !isLoading
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+                        } else {
+                            Text(
+                                if (isRegisterMode) Strings.get("register_btn", currentLang) else Strings.get("login_btn", currentLang),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    if (infoMessage.isNotEmpty()) {
+                        Text(
+                            text = infoMessage,
+                            color = AuthMuted,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+                        )
+                    }
+
+                    if (canResend && !isRegisterMode) {
+                        TextButton(
+                            onClick = {
+                                isLoading = true
+                                AuthManager.resendVerificationEmail(email, password, currentLang) { _, msg ->
+                                    isLoading = false
+                                    Notice.show(msg ?: "")
+                                }
+                            },
+                            enabled = !isLoading
+                        ) {
+                            Text(Strings.get("resend_verification", currentLang), color = ViberPurple, textAlign = TextAlign.Center)
+                        }
+                    }
                 }
             }
         }
