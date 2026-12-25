@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kishka Messenger — завантаження</title>
+<link rel="icon" href="logo_watermark.png">
+<style>
+:root { --p: #6F32E2; --pl: #EFEBFB; --bg: #F5F6FA; --muted: #6B6B7B; color-scheme: light; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: var(--bg); font-family: Roboto, system-ui, -apple-system, "Segoe UI", Arial, sans-serif; color: #1C1B1F; }
+.wrap { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.card { width: 100%; max-width: 400px; background: #fff; border-radius: 24px; padding: 28px 22px 22px; box-shadow: 0 6px 30px rgba(111,50,226,.16); text-align: center; }
+.logo { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; background: var(--pl); display: block; margin: 0 auto 12px; }
+h1 { margin: 0 0 6px; font-size: 24px; color: var(--p); }
+p { margin: 8px 0; color: var(--muted); font-size: 14px; line-height: 1.4; }
+.btn { display: flex; align-items: center; justify-content: center; height: 50px; border-radius: 14px; background: var(--p); color: #fff; font-weight: 700; font-size: 16px; text-decoration: none; margin-top: 16px; }
+.btn.ghost { background: #fff; color: var(--p); border: 1.5px solid var(--p); margin-top: 10px; }
+.ver { font-size: 13px; color: var(--muted); min-height: 18px; margin-top: 10px; }
+.spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--pl); border-top-color: var(--p); animation: r .9s linear infinite; margin: 14px auto 0; }
+@keyframes r { to { transform: rotate(360deg); } }
+.spin.off { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap"><div class="card">
+  <img class="logo" id="logo" src="logo_watermark.png" alt="">
+  <h1>Kishka Messenger</h1>
+  <p id="status"></p>
+  <div class="spin" id="spin"></div>
+  <div class="ver" id="ver"></div>
+  <a class="btn" id="dl" href="https://github.com/mukhalkivbohdancats-dev/Kishka/releases/latest/download/KishkaMessenger.apk"></a>
+  <a class="btn ghost" id="rel" href="https://github.com/mukhalkivbohdancats-dev/Kishka/releases/latest"></a>
+  <p id="hint"></p>
+</div></div>
+<script>
+(function () {
+    'use strict';
+    // Куди ведуть кнопки: найновіший реліз репозиторію (папка apk/ більше не використовується). Змінити репозиторій — лише тут.
+    var REPO = 'mukhalkivbohdancats-dev/Kishka';
+    var ASSET = 'KishkaMessenger.apk';
+    var RELEASES = 'https://github.com/' + REPO + '/releases/latest';
+    var DIRECT = RELEASES + '/download/' + ASSET;          // постійне ім'я файла: завжди найновіша версія, без запитів до API
+    var API = 'https://api.github.com/repos/' + REPO + '/releases/latest';
+    var TX = {
+        uk: { starting: 'Завантаження починається\u2026', started: 'Завантаження почалось. Якщо ні — натисніть кнопку нижче.', dl: 'Завантажити Kishka Messenger (APK)', rel: 'Усі релізи на GitHub', ver: 'Версія: ',
+              hint: 'Після завантаження відкрийте файл і дозвольте встановлення з цього джерела. Застосунок підписано; якщо Play Protect питає — оберіть «Все одно встановити».', ios: 'Застосунок є лише для Android. На iPhone і ПК користуйтесь веб-версією месенджера.' },
+        ru: { starting: 'Загрузка начинается\u2026', started: 'Загрузка началась. Если нет — нажмите кнопку ниже.', dl: 'Скачать Kishka Messenger (APK)', rel: 'Все релизы на GitHub', ver: 'Версия: ',
+              hint: 'После загрузки откройте файл и разрешите установку из этого источника. Приложение подписано; если Play Protect спрашивает — выберите «Всё равно установить».', ios: 'Приложение только для Android. На iPhone и ПК используйте веб-версию мессенджера.' },
+        en: { starting: 'The download is starting\u2026', started: 'The download has started. If not, press the button below.', dl: 'Download Kishka Messenger (APK)', rel: 'All releases on GitHub', ver: 'Version: ',
+              hint: 'After the download open the file and allow installing from this source. The app is signed; if Play Protect asks, choose "Install anyway".', ios: 'The app is for Android only. On iPhone and desktop use the web version of the messenger.' }
+    };
+    var n = String(navigator.language || 'en').toLowerCase();
+    var lang = n.indexOf('uk') === 0 ? 'uk' : (n.indexOf('ru') === 0 ? 'ru' : 'en');
+    var T = TX[lang];
+    document.documentElement.lang = lang;
+    function $(id) { return document.getElementById(id); }
+    $('status').textContent = T.starting; $('dl').textContent = T.dl; $('rel').textContent = T.rel; $('hint').textContent = T.hint;
+    $('rel').href = RELEASES; $('dl').href = DIRECT;
+    var started = false;
+    function begin(url, version) {
+        if (started) return; started = true;
+        if (version) $('ver').textContent = T.ver + version;
+        $('dl').href = url;
+        $('status').textContent = T.started; $('spin').className = 'spin off';
+        // Сам запускаємо завантаження: невидиме посилання на файл релізу (GitHub віддає його як вкладення, сторінка не покидається)
+        var a = document.createElement('a'); a.href = url; a.download = ASSET; a.rel = 'noopener'; a.style.display = 'none';
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    }
+    var ua = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod/i.test(ua)) { $('status').textContent = T.ios; $('spin').className = 'spin off'; return; }
+    // 1) питаємо GitHub про найновіший реліз (щоб показати версію й взяти точне посилання); 2) якщо API недоступний — постійне посилання DIRECT
+    var done = false;
+    var fallback = setTimeout(function () { if (!done) { done = true; begin(DIRECT, ''); } }, 4000);
+    try {
+        fetch(API, { headers: { 'Accept': 'application/vnd.github+json' } }).then(function (r) { if (!r.ok) throw new Error('api'); return r.json(); }).then(function (rel) {
+            if (done) return; done = true; clearTimeout(fallback);
+            var url = DIRECT, ver = rel && rel.tag_name ? String(rel.tag_name) : '';
+            var assets = (rel && rel.assets) || [];
+            for (var i = 0; i < assets.length; i++) { if (assets[i].name === ASSET && assets[i].browser_download_url) { url = assets[i].browser_download_url; break; } }
+            begin(url, ver);
+        }).catch(function () { if (done) return; done = true; clearTimeout(fallback); begin(DIRECT, ''); });
+    } catch (e) { done = true; clearTimeout(fallback); begin(DIRECT, ''); }
+}());
+</script>
+<noscript><p style="text-align:center"><a href="https://github.com/mukhalkivbohdancats-dev/Kishka/releases/latest">GitHub Releases</a></p></noscript>
+</body>
+</html>
