@@ -161,9 +161,11 @@
     var VS =
         'attribute vec3 aPos;\nattribute vec3 aNrm;\nattribute vec3 aCol;\n' +
         'uniform mat4 uVP;\nuniform mat4 uM;\nuniform mat3 uN;\nuniform vec4 uCr;\nuniform vec4 uCr2;\nuniform float uCrOn;\n' +
-        'varying vec3 vN;\nvarying vec3 vW;\nvarying vec3 vC;\n' +
+        'varying vec3 vN;\nvarying vec3 vW;\nvarying vec3 vC;\nvarying float vM;\n' +
         'void main() {\n' +
-        '  vec3 p = aPos; vec3 nr = aNrm; vec3 cl = aCol;\n' +
+        // матеріал вершини закодовано довжиною нормалі (models.js: tagMaterials): 1 — лак, 2 — хром і метал, 3 — матова гума й пластик
+        '  float ml = length(aNrm);\n' +
+        '  vec3 p = aPos; vec3 nr = aNrm / max(ml, 0.0001); vec3 cl = aCol;\n  vM = ml;\n' +
         '  if (uCrOn > 0.5) {\n' +
         '    float hl = uCr2.y, hw = uCr2.z, H = uCr2.w;\n' +
         '    float f = uCr.x, r = uCr.y, l = uCr.z, rt = uCr.w, rf = uCr2.x;\n' +
@@ -191,7 +193,18 @@
         '  vec4 w = uM * vec4(p, 1.0);\n  vW = w.xyz;\n  vN = uN * nr;\n  vC = cl;\n  gl_Position = uVP * w;\n}\n';
     var FS =
         '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n' +
-        'varying vec3 vN;\nvarying vec3 vW;\nvarying vec3 vC;\n' +
+        'varying vec3 vN;\nvarying vec3 vW;\nvarying vec3 vC;\nvarying float vM;\n' +
+        'uniform float uMat;\n' +
+        // навколишнє середовище для відбиттів: небо, земля й сонце — ті самі кольори, що малює гра
+        'vec3 envC(vec3 r, vec3 Ls) {\n' +
+        '  float up = clamp(r.y, 0.0, 1.0), dn = clamp(-r.y, 0.0, 1.0);\n' +
+        '  vec3 sky = mix(vec3(0.80, 0.88, 0.97), vec3(0.26, 0.48, 0.90), pow(up, 0.55));\n' +
+        '  vec3 gnd = mix(vec3(0.55, 0.57, 0.54), vec3(0.30, 0.37, 0.28), pow(dn, 0.6));\n' +
+        '  vec3 e = mix(gnd, sky, smoothstep(-0.06, 0.10, r.y));\n' +
+        '  e *= 1.0 - 0.2 * exp(-abs(r.y) * 12.0);\n' +
+        '  float sd = max(dot(r, Ls), 0.0);\n' +
+        '  e += vec3(1.0, 0.94, 0.82) * (pow(sd, 1200.0) * 9.0 + pow(sd, 220.0) * 0.22);\n' +
+        '  return e;\n}\n' +
         'uniform vec3 uTint;\nuniform vec3 uLight;\nuniform vec3 uCam;\nuniform vec3 uFog;\nuniform vec2 uFogR;\n' +
         'uniform float uAlpha;\nuniform float uSpec;\nuniform float uCheck;\nuniform float uTile;\nuniform float uWin;\nuniform float uWinY;\nuniform float uUnlit;\n' +
         'void main() {\n' +
@@ -221,6 +234,30 @@
         '  vec3 V = normalize(uCam - vW);\n' +
         '  vec3 H = normalize(L + V);\n' +
         '  lit += vec3(1.0, 0.97, 0.9) * pow(max(dot(n, H), 0.0), 48.0) * uSpec;\n' +
+        // реалістичні матеріали: 1 — машина (лак, хром, гума), 2 — скло, 3 — персонаж (м\'який пластик). Світ (uMat = 0) малюється як раніше.
+        '  if (uMat > 0.5) {\n' +
+        '    float ndv = max(dot(n, V), 0.0);\n' +
+        '    float f5 = pow(1.0 - ndv, 5.0);\n' +
+        '    vec3 R = reflect(-V, n);\n' +
+        '    float hh = max(dot(n, H), 0.0);\n' +
+        '    if (uMat < 1.5) {\n' +
+        '      float chrome = step(1.5, vM) * (1.0 - step(2.5, vM));\n' +
+        '      float matte = step(2.5, vM);\n' +
+        '      float paint = 1.0 - chrome - matte;\n' +
+        '      float rf = paint * (0.05 + 0.6 * f5) + chrome * (0.6 + 0.4 * f5) + matte * 0.025;\n' +
+        '      vec3 env = envC(R, L) * mix(vec3(1.0), c * 1.2, chrome * 0.6);\n' +
+        '      lit = mix(lit, env, clamp(rf, 0.0, 0.95));\n' +
+        '      lit += vec3(1.0, 0.97, 0.9) * (pow(hh, 260.0) * 1.0 + pow(hh, 40.0) * 0.07) * (paint + chrome * 1.5);\n' +
+        '      lit *= mix(0.8, 1.0, smoothstep(-0.55, 0.3, n.y));\n' +
+        '    } else if (uMat < 2.5) {\n' +
+        '      lit = mix(lit, envC(R, L) * 0.9, 0.18 + 0.72 * f5);\n' +
+        '      lit += vec3(1.0, 0.97, 0.9) * pow(hh, 140.0) * 1.1;\n' +
+        '    } else {\n' +
+        '      lit += vec3(0.5, 0.56, 0.68) * pow(1.0 - ndv, 3.0) * 0.2;\n' +
+        '      lit += vec3(1.0, 0.97, 0.92) * pow(hh, 64.0) * 0.26;\n' +
+        '    }\n' +
+        '    lit = lit * (1.0 + lit * 0.25) / (1.0 + lit) * 1.32;\n' +
+        '  }\n' +
         '  float dist = length(vW - uCam);\n' +
         '  float fg = clamp((dist - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0);\n' +
         '  gl_FragColor = vec4(mix(min(lit, vec3(1.0)), uFog, fg), uAlpha);\n' +
@@ -266,7 +303,7 @@
         }
         var prog = program(VS, FS, ['aPos', 'aNrm', 'aCol']);
         var loc = {};
-        ['uVP', 'uM', 'uN', 'uTint', 'uLight', 'uCam', 'uFog', 'uFogR', 'uAlpha', 'uSpec', 'uCheck', 'uTile', 'uWin', 'uWinY', 'uUnlit', 'uCr', 'uCr2', 'uCrOn'].forEach(function (n) { loc[n] = gl.getUniformLocation(prog, n); });
+        ['uVP', 'uM', 'uN', 'uTint', 'uLight', 'uCam', 'uFog', 'uFogR', 'uAlpha', 'uSpec', 'uCheck', 'uTile', 'uWin', 'uWinY', 'uUnlit', 'uMat', 'uCr', 'uCr2', 'uCrOn'].forEach(function (n) { loc[n] = gl.getUniformLocation(prog, n); });
         var skyProg = program(SKY_VS, SKY_FS, ['aP']);
         var skyLoc = { uHor: gl.getUniformLocation(skyProg, 'uHor'), uTop: gl.getUniformLocation(skyProg, 'uTop'), uHorizon: gl.getUniformLocation(skyProg, 'uHorizon') };
         var skyBuf = gl.createBuffer();
@@ -366,6 +403,7 @@
             gl.enable(gl.DEPTH_TEST);
             gl.depthMask(true);
             gl.useProgram(prog);
+            gl.uniform1f(loc.uMat, 0);
             cur = null;
         }
 
@@ -382,6 +420,9 @@
             gl.uniform1f(loc.uSpec, spec || 0);
             gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
         }
+
+        // Матеріал для наступних draw(): 0 — світ, 1 — машина (лак, хром, гума), 2 — скло, 3 — персонаж
+        function mat(v) { gl.uniform1f(loc.uMat, v || 0); }
 
         function blend(on) {
             if (on) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
@@ -400,7 +441,7 @@
         }
         function crushOff() { gl.uniform1f(loc.uCrOn, 0); }
 
-        return { gl: gl, id: id, mesh: mesh, begin: begin, sky: sky, draw: draw, blend: blend, offset: offset, checker: checker, windows: windows, unlit: unlit, fogRange: fogRange, release: release, crush: crush, crushOff: crushOff };
+        return { gl: gl, id: id, mesh: mesh, begin: begin, sky: sky, draw: draw, mat: mat, blend: blend, offset: offset, checker: checker, windows: windows, unlit: unlit, fogRange: fogRange, release: release, crush: crush, crushOff: crushOff };
     }
 
     // ---------------------------------------------------------------- стан гри
@@ -487,6 +528,7 @@
 
     function drawChar(r, base, p, tint) {
         var C = charModel.dims, parts = charModel.meshes;
+        r.mat(3);
         M.copy(stk, base);
         push();
         M.translate(stk, 0, p.bob, 0);
@@ -522,6 +564,7 @@
             pop();
         });
         pop();
+        r.mat(0);
     }
 
     // ---------------------------------------------------------------- малювання машини
@@ -575,14 +618,15 @@
         if (c.burnt) tn = BURNT_TINT;                                // згоріла від ядерного вибуху: чорна
         var cr = c.cr, crOn = Phys.crushActive(cr);                 // деформація кузова: шейдер зминає кузов і всі прикріплені деталі однаково
         if (crOn) r.crush(cr, def);
-        r.draw(mdl.opaqueMesh, carBase, tn, 1, 0.35);
+        r.mat(1);
+        r.draw(mdl.opaqueMesh, carBase, tn, 1, 0.12);
         var pn, pm, bit, pdent;
         for (pn in mdl.partMeshes) {
             bit = Phys.PART_BITS[pn];
             if (dm & bit) continue;
             pm = mdl.partMeshes[pn];
             pdent = c.pd ? Math.min(1, c.pd[pn] || 0) : 0;
-            r.draw(pm.mesh, partMatrix(carBase, pm, pdent), tn, 1, 0.35);
+            r.draw(pm.mesh, partMatrix(carBase, pm, pdent), tn, 1, 0.12);
         }
         if (crOn) r.crushOff();
         var local = !!c.wh;
@@ -602,8 +646,9 @@
             else M.translate(wheelM, w.x, wy, w.z);
             if (w.steer) M.rotateY(wheelM, steerA);
             M.rotateX(wheelM, spin);
-            r.draw(mdl.wheelMesh, wheelM, null, 1, 0.15);
+            r.draw(mdl.wheelMesh, wheelM, null, 1, 0.05);
         }
+        r.mat(0);
     }
 
     // Відламані деталі: окремі тіла фізики, що лежать і котяться по землі
@@ -626,7 +671,9 @@
             var left = d.life - d.age;
             if (left < 2) { var sc = Math.max(0.01, left / 2); M.scale(debM, sc, sc, sc); }
             if (pivot) M.translate(debM, -pivot[0], -pivot[1], -pivot[2]);
-            r.draw(mesh, debM, null, 1, 0.2);
+            r.mat(1);
+            r.draw(mesh, debM, null, 1, 0.08);
+            r.mat(0);
         }
     }
     function drawCarGlass(r, c) {
@@ -639,7 +686,9 @@
             var mxc = Math.max(cr[0], cr[1], cr[2], cr[3], cr[4]);
             al = 0.5 * (1 - 0.8 * clamp(mxc * 1.25 - 0.2, 0, 1));      // сильний удар б'є скло: воно майже зникає
         }
-        r.draw(mdl.glassMesh, carBase, null, al, 0.9);
+        r.mat(2);
+        r.draw(mdl.glassMesh, carBase, null, al, 0.3);
+        r.mat(0);
         if (crOn) r.crushOff();
     }
     // Персонаж за кермом: матриця машини -> місце водія
@@ -1458,15 +1507,18 @@
                 pr.draw(pr.mesh(dsc), sh, [0, 0, 0], 0.28, 0);
                 pr.blend(false);
                 M.ident(pm);
-                pr.draw(op, pm, null, 1, 0.35);
-                pparts.forEach(function (pg) { pr.draw(pg, pm, null, 1, 0.35); });
+                pr.mat(1);
+                pr.draw(op, pm, null, 1, 0.12);
+                pparts.forEach(function (pg) { pr.draw(pg, pm, null, 1, 0.12); });
                 mdl.wheelPos.forEach(function (w) {
                     M.ident(pm); M.translate(pm, w.x, w.y, w.z);
-                    pr.draw(wh, pm, null, 1, 0.15);
+                    pr.draw(wh, pm, null, 1, 0.05);
                 });
                 M.ident(pm);
                 pr.blend(true);
-                pr.draw(gl, pm, null, 0.5, 0.9);
+                pr.mat(2);
+                pr.draw(gl, pm, null, 0.5, 0.3);
+                pr.mat(0);
                 pr.blend(false);
                 previews[t] = pc.toDataURL('image/png');
             });
