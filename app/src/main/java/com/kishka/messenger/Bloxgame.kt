@@ -101,9 +101,20 @@ data class BloxPlayerInfo(val id: Int, val nick: String)
  * Стан гри, спільний для всього застосунку: коли active = true, замість вкладок на весь екран показується гра
  * (MainActivity), а пристрій лежить в ігровому (горизонтальному) положенні.
  */
+/** Гра в розділі KishkaBlox: id для сервера, назва, сторінка гри (HTML-файл із blox_game/), картинка (файл після встановлення + запасне посилання). */
+data class BloxGameDef(val id: String, val title: String, val entry: String, val imageName: String, val imageUrl: String)
+
+object BloxGames {
+    val cars = BloxGameDef("realistic_cars", "Realistic cars", "game.html", "realistic_cars.jpg", REALISTIC_CARS_URL)
+    val scp = BloxGameDef("scp_laboratory", "SCP: Laboratory", "scp.html", "scp_logo.png", SCP_LOGO_URL)
+    val all = listOf(cars, scp)
+}
+
 object BloxGame {
-    const val GAME_ID = "realistic_cars"
-    const val GAME_TITLE = "Realistic cars"
+    /** Яка гра відкрита (плитка -> сторінка гри -> екран завантаження -> мережа). Ставиться при натисканні на плитку. */
+    var current by mutableStateOf(BloxGames.cars)
+    val GAME_ID: String get() = current.id
+    val GAME_TITLE: String get() = current.title
 
     /** Гру відкрито на весь екран (екран завантаження або сам світ). */
     var active by mutableStateOf(false)
@@ -182,7 +193,7 @@ private fun Context.findActivity(): Activity? {
 
 /** Квадрат із заокругленими кутами: зверху зображення, під ним (з маленькою відстанню) текст «Realistic cars». */
 @Composable
-fun BloxGameTile(onClick: () -> Unit) {
+fun BloxGameTile(game: BloxGameDef, onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = Color.White,
@@ -191,14 +202,14 @@ fun BloxGameTile(onClick: () -> Unit) {
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             AsyncImage(
-                model = bloxImageModel("realistic_cars.jpg", REALISTIC_CARS_URL),
+                model = bloxImageModel(game.imageName, game.imageUrl),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp))
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                BloxGame.GAME_TITLE,
+                game.title,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.Black,
@@ -240,7 +251,7 @@ fun BloxGameDetail(onBack: () -> Unit, onPlay: () -> Unit) {
                 verticalAlignment = Alignment.Top
             ) {
                 AsyncImage(
-                    model = bloxImageModel("realistic_cars.jpg", REALISTIC_CARS_URL),
+                    model = bloxImageModel(BloxGame.current.imageName, BloxGame.current.imageUrl),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.size(120.dp).clip(RoundedCornerShape(10.dp))
@@ -332,6 +343,7 @@ internal class BloxGameController(private val appContext: Context, private val e
     private val chatMsgListener = serverEventListener("blox_chat_msg")
     private val doorListener = serverEventListener("blox_door")
     private val nukeListener = serverEventListener("blox_nuke")
+    private val scpDoorListener = serverEventListener("scp_door")                // SCP: Laboratory — хтось відчинив / зачинив двері
     private val kickedListener = Emitter.Listener { args ->
         // Цей акаунт зайшов у гру з іншого пристрою (або сервер не отримував від гри даних 60 с)
         val reason = (args.firstOrNull() as? JSONObject)?.optString("reason", "") ?: ""
@@ -362,6 +374,7 @@ internal class BloxGameController(private val appContext: Context, private val e
             s.on("blox_chat_msg", chatMsgListener)
             s.on("blox_door", doorListener)
             s.on("blox_nuke", nukeListener)
+            s.on("scp_door", scpDoorListener)
             s.on("blox_game_kicked", kickedListener)
             s.on(io.socket.client.Socket.EVENT_CONNECT, connectListener)
             s.on(io.socket.client.Socket.EVENT_DISCONNECT, disconnectListener)
@@ -439,7 +452,8 @@ internal class BloxGameController(private val appContext: Context, private val e
         fun rpc(event: String, json: String, id: Int) {
             if (disposed) return
             val allowed = event == "blox_chat" || event == "blox_door_code" || event == "blox_door_open" ||
-                event == "blox_nuke_launch" || event == "blox_game_respawn"
+                event == "blox_nuke_launch" || event == "blox_game_respawn" ||
+                event == "scp_door_toggle" || event == "scp_teleport"
             if (!allowed) { rpcReply(id, "{\"success\":false,\"code\":\"bad_event\"}"); return }
             val answered = java.util.concurrent.atomic.AtomicBoolean(false)
             fun finish(res: String) { if (answered.compareAndSet(false, true)) rpcReply(id, res) }
@@ -540,12 +554,12 @@ internal class BloxGameController(private val appContext: Context, private val e
         wv.addJavascriptInterface(Bridge(), "Android")
         webView = wv
         // Гра запускається з установлених файлів. Перед цим перевіряємо, що вони на місці й цілі (нова версія — лише кнопкою «Оновити»)
-        BloxInstall.verifyForPlay(appContext) { ok ->
+        BloxInstall.verifyForPlay(appContext, BloxGame.current.entry) { ok ->
             if (disposed) return@verifyForPlay
             if (!ok) {
                 failGame("err_game_files")
             } else {
-                wv.loadUrl("file://" + BloxInstall.file(appContext, "game.html").absolutePath)
+                wv.loadUrl("file://" + BloxInstall.file(appContext, BloxGame.current.entry).absolutePath)
             }
         }
         return wv
@@ -789,6 +803,7 @@ internal class BloxGameController(private val appContext: Context, private val e
             s.off("blox_chat_msg", chatMsgListener)
             s.off("blox_door", doorListener)
             s.off("blox_nuke", nukeListener)
+            s.off("scp_door", scpDoorListener)
             s.off("blox_game_kicked", kickedListener)
             s.off(io.socket.client.Socket.EVENT_CONNECT, connectListener)
             s.off(io.socket.client.Socket.EVENT_DISCONNECT, disconnectListener)
@@ -931,7 +946,7 @@ fun BloxGameScreen(lang: String, email: String) {
             ) {
                 Column(modifier = Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                     AsyncImage(
-                        model = bloxImageModel("realistic_cars.jpg", REALISTIC_CARS_URL),
+                        model = bloxImageModel(BloxGame.current.imageName, BloxGame.current.imageUrl),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(104.dp).clip(RoundedCornerShape(12.dp))
