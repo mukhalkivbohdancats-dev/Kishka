@@ -188,3 +188,85 @@ svg { display: block; fill: currentColor; }
     .app.inpane .nav { display: none; }
     .pane.full { position: static; display: flex; }
 }
+
+/* ---------- око біля пароля (вхід у застосунку має такий самий) ---------- */
+.pwrow { position: relative; margin-top: 12px; }
+.pwrow .fld { padding-right: 52px; margin-top: 0; }
+.eye { position: absolute; right: 2px; top: 0; width: 52px; height: 52px; border: 0; background: transparent; color: #8A8A99; display: flex; align-items: center; justify-content: center; border-radius: 14px; }
+.eye svg { width: 24px; height: 24px; }
+
+/* ---------- вкладка KishkaBlox (як у застосунку: Kishkabloxtab.kt) ---------- */
+.bloxhost { flex: 1; min-width: 0; min-height: 0; background: var(--bg); position: relative; }
+.bx { width: 100%; height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+.bxcenter { flex: 1; display: flex; align-items: center; justify-content: center; padding: 32px; text-align: center; }
+.bxerrtxt { font-size: 15px; color: #444; }
+.bxspin { width: 44px; height: 44px; border-radius: 50%; border: 4px solid var(--pl); border-top-color: var(--p); animation: bxrot .9s linear infinite; }
+.bxspin.white { width: 28px; height: 28px; border-width: 3px; border-color: rgba(255,255,255,.35); border-top-color: #fff; }
+@keyframes bxrot { to { transform: rotate(360deg); } }
+.bxic { display: inline-flex; }
+.bxic svg { width: 26px; height: 26px; }
+
+.bxlogin { flex: 1; overflow-y: auto; }
+.bxlogin .logo { width: 96px; height: 96px; border-radius: 24px; }
+.bxlogin h1 { font-size: 21px; margin-bottom: 10px; }
+.bxlogin .hint { font-size: 12px; color: var(--muted); margin: 6px 4px 0; }
+.bxlink { display: block; width: 100%; margin-top: 10px; border: 0; background: transparent; color: var(--p); font-weight: 500; font-size: 15px; padding: 10px; }
+
+.bxhome { flex: 1; display: flex; min-height: 0; }
+.bxrail { width: 76px; flex: none; background: #fff; border-right: 1px solid #E6E6EE; padding-top: 12px; display: flex; flex-direction: column; align-items: stretch; }
+.bxitem { margin: 0 6px 6px; border: 0; background: transparent; border-radius: 14px; padding: 8px 0; display: flex; flex-direction: column; align-items: center; gap: 2px; color: #888; font-size: 11px; }
+.bxitem.on { background: var(--pl); color: var(--p); font-weight: 600; }
+.bxbody { flex: 1; min-width: 0; overflow-y: auto; }
+.bxcol { padding: 16px; }
+.bxhead { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+.bxcircle { width: 64px; height: 64px; border-radius: 50%; background: #BDBDC7; overflow: hidden; display: flex; align-items: center; justify-content: center; flex: none; }
+.bxcircle img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bxcircle.purple { background: var(--p); color: #fff; }
+.bxcircle.purple svg { width: 30px; height: 30px; }
+.bxcircle.small { width: 46px; height: 46px; }
+.bxnick { flex: 1; min-width: 0; font-size: 22px; font-weight: 700; color: #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bxcard { background: #fff; border-radius: 18px; box-shadow: 0 1px 4px rgba(0,0,0,.12); padding: 16px; max-width: 520px; margin-bottom: 10px; }
+.bxcard.row { display: flex; align-items: center; gap: 12px; padding: 12px; }
+.bxcardnick { font-size: 18px; font-weight: 700; color: #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bxcardnick.grow { flex: 1; min-width: 0; font-size: 17px; }
+.bxcardsub { font-size: 14px; color: #444; margin-top: 2px; }
+.bxacts { display: flex; gap: 10px; margin-top: 12px; }
+.bxacts .btn { flex: 1; height: 44px; font-size: 15px; }
+.bxfriends { display: flex; gap: 10px; align-items: flex-start; overflow-x: auto; padding-bottom: 4px; }
+.bxfriend { flex: none; width: 76px; border: 0; background: transparent; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.bxfl1, .bxfl2 { font-size: 12px; color: #000; text-align: center; line-height: 14px; max-width: 100%; }
+.bxfl1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bxfl2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.bxline { height: 1px; background: #D3D3DB; margin: 20px 0 16px; }
+.bxtiles { display: flex; flex-wrap: wrap; gap: 12px; }
+.bxtile { width: 132px; border: 0; background: #fff; border-radius: 18px; box-shadow: 0 1px 4px rgba(0,0,0,.12); padding: 8px; text-align: center; }
+.bxtile img { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 12px; background: var(--pl); }
+.bxtile span { display: block; margin-top: 6px; font-size: 13px; font-weight: 600; color: #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
+.bxlogout { width: 100%; max-width: 520px; display: flex; align-items: center; gap: 14px; border: 0; background: #fff; border-radius: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.12); padding: 16px; color: var(--red); font-size: 16px; font-weight: 600; text-align: left; }
+.bxlogout svg { width: 24px; height: 24px; }
+
+.bxadd { flex: 1; max-width: 560px; width: 100%; margin: 0 auto; padding: 8px; overflow-y: auto; }
+.bxaddtop { display: flex; align-items: center; gap: 8px; }
+.bxback { width: 48px; height: 48px; border: 0; border-radius: 50%; background: transparent; color: #000; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.bxback:hover { background: rgba(0,0,0,.06); }
+.bxback svg { width: 24px; height: 24px; }
+.bxsearch { flex: 1; display: flex; align-items: center; gap: 10px; height: 56px; border: 1.5px solid #CFC9E4; border-radius: 14px; background: #fff; padding: 0 14px; color: #888; }
+.bxsearch:focus-within { border-color: var(--p); }
+.bxsearch svg { width: 24px; height: 24px; flex: none; }
+.bxsearch input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font-size: 16px; color: var(--text); }
+.bxresult { margin-top: 16px; padding: 0 8px; }
+.bxclock { color: #7A7A8C; display: inline-flex; }
+.bxclock svg { width: 30px; height: 30px; fill: currentColor; }
+
+.bxgame { flex: 1; display: flex; justify-content: center; align-items: flex-start; overflow-y: auto; }
+.bxgamecol { width: 100%; max-width: 640px; padding: 8px; }
+.bxgamerow { display: flex; align-items: flex-start; gap: 14px; padding: 8px; }
+.bxgamerow img { width: 120px; height: 120px; border-radius: 10px; object-fit: cover; background: var(--pl); flex: none; }
+.bxgameinfo { flex: 1; min-width: 0; }
+.bxgametitle { font-size: 22px; font-weight: 700; color: #000; }
+.bxplay { margin-top: 12px; width: 132px; height: 46px; border: 0; border-radius: 10px; background: #1A73E8; color: #fff; display: flex; align-items: center; justify-content: center; }
+.bxplay:disabled { opacity: 1; cursor: default; }
+.bxplay svg { width: 32px; height: 32px; }
+
+.bxlogout.bxdl { color: var(--p); text-decoration: none; }
+a.bxlogout { box-sizing: border-box; }
