@@ -5,8 +5,8 @@ window.KISHKA_WEB = {
     server: 'https://kishka.onrender.com',
     // Ідентифікатор гри на сервері (не змінювати).
     game: 'realistic_cars',
-    // Сторінка входу (куди повертає «Вийти з гри»).
-    home: 'index.html',
+    // Куди повертає «Вийти з гри». На сайті Kishka Messenger — вкладка KishkaBlox месенджера (../index.html#blox), окремого сайту KishkaBlox немає.
+    home: '../index.html#blox',
     // Картинка-аватар гри (береться з папки Assets репозиторію)
     avatar: 'Assets/Kishkablox.png',
     // true — писати діагностику в консоль браузера (F12)
