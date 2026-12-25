@@ -67,7 +67,7 @@ const CHAT_HISTORY = 40;                             // скільки оста�
 const CODE_FAILS_MAX = 6;                            // скільки неправильних кодів можна ввести за хвилину
 const CODE_LOCK_MS = 30000;                          // потім код блокується на 30 секунд
 
-const GAMES = new Set(['realistic_cars']);          // дозволені ідентифікатори ігор (Bloxgame.kt -> BloxGame.GAME_ID)
+const GAMES = new Set(['realistic_cars', 'scp_laboratory']);          // дозволені ідентифікатори ігор (Bloxgame.kt -> BloxGame.GAME_ID)
 const MAX_PLAYERS = 50;
 const TICK_MS = 100;                                // частота розсилки станів (10 Гц)
 const BOUND_XZ = 17700;                             // світ — коло радіуса 17500 (world.js limitR; площа в 50 разів більша за версію з радіусом 2480), запас на край
@@ -245,6 +245,7 @@ function createBloxGame(options) {
     }
 
     function stopTimerIfEmpty(room) {
+        if (room.players.size === 0 && room.scpDoors) room.scpDoors.clear();          // SCP: Laboratory — у порожній лабораторії всі двері зачинені
         if (room.players.size === 0 && room.timer) {
             clearInterval(room.timer);
             room.timer = null;
@@ -571,7 +572,8 @@ function createBloxGame(options) {
             serverNow: t,
             chat: room.chat.slice(-CHAT_HISTORY),
             door: { openMs: Math.max(0, room.doorUntil - t) },
-            nuke: room.nuke ? { t0: room.nuke.t0 } : null
+            nuke: room.nuke ? { t0: room.nuke.t0 } : null,
+            scpDoors: room.scpDoors ? Array.from(room.scpDoors.keys()) : []         // SCP: Laboratory (scp_server.js): які двері зараз відчинені
         };
     }
 
