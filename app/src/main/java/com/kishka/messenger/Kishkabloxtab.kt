@@ -61,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -803,113 +804,121 @@ private fun BloxLoginScreen(lang: String, displayName: String, accountExists: Bo
         else BloxAuth.login(context, cleanNick, password, done)
     }
 
-    Scaffold(topBar = { TopAppBar(title = { BloxTitle(lang) }) }) { padding ->
+    // Той самий вигляд, що й у вкладці KishkaBlox на сайті (web/messenger-blox.js) і в екрані входу Kishka: біла картка, поля 52 dp, кнопка 50 dp
+    val cardShape = RoundedCornerShape(24.dp)
+    Scaffold { padding ->
         Box(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentAlignment = Alignment.TopCenter
+            modifier = Modifier.fillMaxSize().background(ViberBg).padding(padding),
+            contentAlignment = Alignment.Center
         ) {
             // Прокручується: на низьких екранах і в горизонтальному положенні всі поля й кнопки доступні
             Column(
                 modifier = Modifier
-                    .widthIn(max = 480.dp)
+                    .widthIn(max = 440.dp)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(20.dp)
             ) {
-                AsyncImage(
-                    model = KISHKABLOX_LOGO_URL,
-                    contentDescription = "KishkaBlox",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(96.dp).clip(RoundedCornerShape(24.dp))
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    if (registerMode) b("register_title") else b("login_title"),
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = ViberPurple,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Відступ зверху: підпис поля не обрізається, коли поле прокручується до самого верху з клавіатурою
-                OutlinedTextField(
-                    value = nickInput,
-                    onValueChange = { nickInput = it.replace(" ", ""); error = "" },
-                    label = { Text(b("nick"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingText = if (registerMode) {
-                        { Text(b("nick_hint")) }
-                    } else null,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it; error = "" },
-                    label = { Text(b("password"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingText = if (registerMode) {
-                        { Text(b("password_hint")) }
-                    } else null,
-                    singleLine = true,
-                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    trailingIcon = {
-                        IconButton(onClick = { showPassword = !showPassword }) {
-                            Icon(
-                                if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = null,
-                                tint = Color.Gray
-                            )
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (error.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(error, color = Color(0xFFD93025), fontSize = 13.sp, textAlign = TextAlign.Center)
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Button(
-                    onClick = { submit() },
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ViberPurple),
-                    enabled = !loading
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(10.dp, cardShape, clip = false, ambientColor = Color(0x296F32E2), spotColor = Color(0x296F32E2))
+                        .background(Color.White, cardShape)
+                        .padding(start = 22.dp, end = 22.dp, top = 28.dp, bottom = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    if (loading) {
-                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text(
-                            if (registerMode) b("register_btn") else b("login_btn"),
-                            fontSize = 16.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                // Безліміт: акаунтів KishkaBlox можна створювати скільки завгодно, тому перемикач «Створити / Увійти» є завжди
-                Spacer(modifier = Modifier.height(10.dp))
-                TextButton(onClick = {
-                    registerMode = !registerMode
-                    if (registerMode) nickInput = "" else if (accountExists) nickInput = BloxAuth.nick
-                    error = ""
-                }) {
+                    AsyncImage(
+                        model = KISHKABLOX_LOGO_URL,
+                        contentDescription = "KishkaBlox",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(96.dp).clip(RoundedCornerShape(24.dp))
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        if (registerMode) b("to_login") else b("to_register"),
+                        if (registerMode) b("register_title") else b("login_title"),
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
                         color = ViberPurple,
                         textAlign = TextAlign.Center
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    AuthField(
+                        value = nickInput,
+                        onValueChange = { nickInput = it.replace(" ", ""); error = "" },
+                        placeholder = b("nick"),
+                        keyboardType = KeyboardType.Text
+                    )
+                    if (registerMode) {
+                        Text(
+                            b("nick_hint"),
+                            fontSize = 12.sp,
+                            color = AuthMuted,
+                            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp)
+                        )
+                    }
+                    AuthField(
+                        value = password,
+                        onValueChange = { password = it; error = "" },
+                        placeholder = b("password"),
+                        keyboardType = KeyboardType.Password,
+                        isPassword = true,
+                        showPassword = showPassword,
+                        onTogglePassword = { showPassword = !showPassword }
+                    )
+                    if (registerMode) {
+                        Text(
+                            b("password_hint"),
+                            fontSize = 12.sp,
+                            color = AuthMuted,
+                            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp)
+                        )
+                    }
+                    if (error.isNotEmpty()) {
+                        Text(
+                            error,
+                            color = Color(0xFFD93025),
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+                        )
+                    }
+
+                    Button(
+                        onClick = { submit() },
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp).height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ViberPurple),
+                        enabled = !loading
+                    ) {
+                        if (loading) {
+                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text(
+                                if (registerMode) b("register_btn") else b("login_btn"),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    // Безліміт: акаунтів KishkaBlox можна створювати скільки завгодно, тому перемикач «Створити / Увійти» є завжди
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TextButton(onClick = {
+                        registerMode = !registerMode
+                        if (registerMode) nickInput = "" else if (accountExists) nickInput = BloxAuth.nick
+                        error = ""
+                    }) {
+                        Text(
+                            if (registerMode) b("to_login") else b("to_register"),
+                            color = ViberPurple,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }
@@ -939,7 +948,7 @@ private fun BloxHome(lang: String, avatarUrl: String) {
                     BloxUpdateBanner(lang = lang)
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         if (page == 0) {
-                            BloxHomePage(lang = lang, avatarUrl = avatarUrl, onAddFriends = { addFriendsOpen = true }, onOpenGame = { BloxGame.detailOpen = true })
+                            BloxHomePage(lang = lang, avatarUrl = avatarUrl, onAddFriends = { addFriendsOpen = true }, onOpenGame = { game -> BloxGame.current = game; BloxGame.detailOpen = true })
                         } else {
                             BloxMorePage(lang = lang)
                         }
@@ -1002,7 +1011,7 @@ private fun BloxRailItem(
 
 /** Home: аватарка-кружок і нік поруч, вхідні запити, ряд «Додати друзів» + сірі кружки друзів. */
 @Composable
-private fun BloxHomePage(lang: String, avatarUrl: String, onAddFriends: () -> Unit, onOpenGame: () -> Unit) {
+private fun BloxHomePage(lang: String, avatarUrl: String, onAddFriends: () -> Unit, onOpenGame: (BloxGameDef) -> Unit) {
     val context = LocalContext.current
     val b: (String) -> String = { key -> BloxStrings.get(key, lang) }
     var friendToDelete by remember { mutableStateOf<String?>(null) }
@@ -1128,11 +1137,16 @@ private fun BloxHomePage(lang: String, avatarUrl: String, onAddFriends: () -> Un
             }
         }
 
-        // Тонка сіра лінія під друзями (лише на цій сторінці вкладки), під нею — гра Realistic cars
+        // Тонка сіра лінія під друзями (лише на цій сторінці вкладки), під нею — ігри (Realistic cars, SCP: Laboratory)
         Spacer(modifier = Modifier.height(20.dp))
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFD3D3DB)))
         Spacer(modifier = Modifier.height(16.dp))
-        BloxGameTile(onClick = onOpenGame)
+        // Плитки ігор: Realistic cars і SCP: Laboratory (у рядок; на вузькому екрані переносяться)
+        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (game in BloxGames.all) {
+                BloxGameTile(game = game, onClick = { onOpenGame(game) })
+            }
+        }
     }
 
     // Тап на сірий кружок — лише кнопка «Видалити друга»
