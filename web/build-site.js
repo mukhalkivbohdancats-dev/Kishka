@@ -14,14 +14,19 @@
 //   KISHKA_BLOX_SERVER  окремий сервіс KishkaBlox (Render «Kishka-blox») — для web-config.js
 //   KISHKA_SITE         адреса сайту Kishka Messenger (для посилань на профіль у веб-версії)
 //   KISHKA_BLOX_SITE    адреса сайту KishkaBlox (кнопка «Відкрити KishkaBlox»)
-//   KISHKA_APK_URL      куди веде «Завантажити застосунок»
+//   KISHKA_APK_URL      куди веде «Завантажити застосунок» (за замовчуванням <сайт>/download.html: вона сама качає найновіший APK із Releases)
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 
 const SOCKET_IO_CDN = 'https://cdn.jsdelivr.net/npm/socket.io-client@4.7.5/dist/socket.io.min.js';
-const WEB_FILES = ['index.html', 'lobby.js', 'web-bridge.js', 'web-config.js', 'web.css'];
-const ASSETS = ['Kishkablox.png', 'Realistic_cars.jpg'];
+const WEB_FILES = ['index.html', 'lobby.js', 'web-bridge.js', 'web-config.js', 'web.css', 'server-pool.js'];
+const ASSETS = ['Kishkablox.png', 'Realistic_cars.jpg', 'SCP_logo.png'];
+// Сторінки ігор на сайті (у застосунку ті самі файли вантажаться з сервера). marker — тег, ПЕРЕД яким вставляється веб-міст.
+const GAME_PAGES = [
+    { file: 'game.html', marker: '<script src="world.js"></script>', game: '', avatar: '' },
+    { file: 'scp.html', marker: '<script src="scp_world.js"></script>', game: 'scp_laboratory', avatar: 'Assets/SCP_logo.png', optional: true }
+];
 // Логотип застосунку (значок кнопки меню й сторінки посилань) лежить у ресурсах Android-проєкту
 const LOGO_SRC = path.join('app', 'src', 'main', 'res', 'drawable-nodpi', 'logo_watermark.png');
 // Файли месенджера лежать у web/ ПЛАСКО (без вкладених папок — так їх простіше завантажувати на GitHub). Ім'я в web/ -> ім'я на сайті.
@@ -31,14 +36,18 @@ const MESSENGER_MAP = {
     'messenger-style.css': 'app.css',
     'messenger-config.js': 'messenger-config.js',
     'link.js': 'link.js',
-    'link.css': 'link.css'
+    'link.css': 'link.css',
+    'messenger-blox.js': 'messenger-blox.js',     // вкладка KishkaBlox у месенджері (та сама, що в застосунку)
+    'server-pool.js': 'server-pool.js',           // вибір основного / запасного сервера
+    'download.html': 'download.html'              // автозавантаження найновішого APK із Releases
 };
 const MESSENGER_FILES = Object.keys(MESSENGER_MAP);
 const REQUIRED = [].concat(
     ['index.html', 'lobby.js', 'web-bridge.js', 'web-config.js', 'web.css', '404.template.html'].map((f) => path.join('web', f)),
     MESSENGER_FILES.map((f) => path.join('web', f)),
     ['game.html', 'game.js', 'physics.js', 'models.js', 'world.js', 'camera.js', 'i18n.js', 'features.js', 'nuke.js', 'structures.js'].map((f) => path.join('blox_game', f)),
-    ['Assets/Kishkablox.png', 'Assets/Realistic_cars.jpg']
+    ['Assets/Kishkablox.png', 'Assets/Realistic_cars.jpg'],
+    ['servers.json']
 );
 
 // Перевірка ВСІХ потрібних файлів одразу (а не по одному): повертає список проблем українською. Порожній список = усе на місці.
@@ -64,16 +73,22 @@ function arg(name, def) {
     return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : def;
 }
 
-function patchGameHtml(html) {
-    const marker = '<script src="world.js"></script>';
-    if (html.split(marker).length !== 2) throw new Error('у game.html має бути рівно один тег ' + marker);
+function patchGameHtml(html, marker, game, avatar) {
+    marker = marker || '<script src="world.js"></script>';
+    if (html.split(marker).length !== 2) throw new Error('у сторінці гри має бути рівно один тег ' + marker);
     const inject = [
         '<script src="web-config.js"></script>',
+        game ? '<script>window.KISHKA_WEB_GAME = \'' + game.replace(/[^a-z0-9_]/gi, '') + '\'; window.KISHKA_WEB_AVATAR = \'' + String(avatar || '').replace(/[^A-Za-z0-9_./-]/g, '') + '\';</script>' : '',
         '<script src="' + SOCKET_IO_CDN + '"></script>',
+        '<script src="server-pool.js"></script>',
         '<script src="web-bridge.js"></script>'
-    ].join('\n') + '\n';
+    ].filter(Boolean).join('\n') + '\n';
     return html.replace(marker, inject + marker);
 }
+
+const REDIRECT_HTML = '<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<title>KishkaBlox</title><meta http-equiv="refresh" content="0; url=../index.html#blox"><script>location.replace("../index.html#blox");</script></head>' +
+    '<body><p><a href="../index.html#blox">KishkaBlox</a></p></body></html>\n';
 
 // Сайт KishkaBlox (гра + вхід + міст) у папку dir
 function buildBlox(srcRoot, dir, opts) {
@@ -86,7 +101,8 @@ function buildBlox(srcRoot, dir, opts) {
     for (const name of fs.readdirSync(gameDir)) {
         const from = path.join(gameDir, name);
         if (!fs.statSync(from).isFile() || name.startsWith('.')) continue;
-        if (name === 'game.html') fs.writeFileSync(path.join(dir, name), patchGameHtml(fs.readFileSync(from, 'utf8')));
+        const page = GAME_PAGES.find((g) => g.file === name);
+        if (page) fs.writeFileSync(path.join(dir, name), patchGameHtml(fs.readFileSync(from, 'utf8'), page.marker, page.game, page.avatar));
         else fs.copyFileSync(from, path.join(dir, name));
     }
     // 2) сайт: вхід і міст
@@ -96,6 +112,14 @@ function buildBlox(srcRoot, dir, opts) {
         let data = fs.readFileSync(from);
         if (name === 'web-config.js' && opts && opts.bloxServer) {
             data = Buffer.from(data.toString('utf8').replace(/server:\s*'[^']*'/, "server: '" + opts.bloxServer.replace(/'/g, '') + "'"));
+        }
+        // Окремий сайт KishkaBlox (--layout blox): «Вийти з гри» веде на його власну сторінку входу, а не на вкладку месенджера
+        if (name === 'web-config.js' && !(opts && opts.layout === 'messenger')) {
+            data = Buffer.from(data.toString('utf8').replace(/home:\s*'[^']*'/, "home: 'index.html'"));
+        }
+        if (name === 'index.html' && opts && opts.layout === 'messenger') {
+            // Окремого сайту KishkaBlox більше немає: /blox/ відкриває вкладку KishkaBlox месенджера (той самий вигляд і той самий акаунт)
+            data = Buffer.from(REDIRECT_HTML);
         }
         fs.writeFileSync(path.join(dir, name), data);
     }
@@ -137,7 +161,7 @@ function buildMessenger(srcRoot, dir, base, opts) {
         const target = MESSENGER_MAP[name];
         if (name === 'messenger-config.js') fs.writeFileSync(path.join(dir, target), patchCfg(data.toString('utf8')));
         else if (name === 'messenger-app.js') fs.writeFileSync(path.join(dir, target), data.toString('utf8').replace('__BUILD__', build));
-        else if (name === 'messenger-index.html') fs.writeFileSync(path.join(dir, target), data.toString('utf8').replace(/(href|src)="(app\.css|app\.js|messenger-config\.js)"/g, '$1="$2?v=' + build + '"'));
+        else if (name === 'messenger-index.html') fs.writeFileSync(path.join(dir, target), data.toString('utf8').replace(/(href|src)="(app\.css|app\.js|messenger-config\.js|messenger-blox\.js|server-pool\.js)"/g, '$1="$2?v=' + build + '"'));
         else fs.writeFileSync(path.join(dir, target), data);
     }
     const logo = path.join(srcRoot, LOGO_SRC);
@@ -162,6 +186,9 @@ function build(srcRoot, outDir, opts) {
         notFound = buildMessenger(srcRoot, outDir, '/', opts);
     }
     fs.writeFileSync(path.join(outDir, '404.html'), notFound);
+    // servers.json (основний і запасні сервери) — у кожну папку, де є сторінка, що підключається до сервера
+    const serversFile = path.join(srcRoot, 'servers.json');
+    for (const d of (layout === 'blox' ? [outDir, path.join(outDir, 'messenger')] : [outDir, path.join(outDir, 'blox')])) fs.copyFileSync(serversFile, path.join(d, 'servers.json'));
     // Jekyll не потрібен: файли віддаються як є
     fs.writeFileSync(path.join(outDir, '.nojekyll'), '');
     return fs.readdirSync(outDir);
@@ -177,7 +204,7 @@ if (require.main === module) {
         bloxServer: process.env.KISHKA_BLOX_SERVER || '',
         site: process.env.KISHKA_SITE || '',
         bloxSite: process.env.KISHKA_BLOX_SITE || '',
-        apk: process.env.KISHKA_APK_URL || '',
+        apk: process.env.KISHKA_APK_URL || (process.env.KISHKA_SITE ? process.env.KISHKA_SITE.replace(/\/+$/, '') + '/download.html' : ''),
         layout: arg('--layout', process.env.KISHKA_LAYOUT || 'messenger')
     });
     console.log('Сайт зібрано в ' + out + ': ' + files.join(', '));
