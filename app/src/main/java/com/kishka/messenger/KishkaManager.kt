@@ -64,7 +64,9 @@ class KishkaManager(ctx: Context) {
         @Volatile private var activeOwner: String = ""
         @Volatile private var currentActivePeer: String? = null
 
-        const val SERVER_URL = "https://kishka.onrender.com"
+        /** Адреса активного сервера (основний на Render або запасний): обирає ServerPool, див. servers.json у репозиторії. */
+        val SERVER_URL: String
+            get() = ServerPool.main()
         const val DEFAULT_AVATAR_URL = "https://raw.githubusercontent.com/mukhalkivbohdancats-dev/Kishka/main/app/src/main/res/drawable/ic_launcher.png"
         const val MSG_CHANNEL_ID = "KishkaMessageChannel"
 
@@ -84,7 +86,7 @@ class KishkaManager(ctx: Context) {
         /** Перетворює відносне посилання сервера (/media/..) на повну адресу. */
         fun absoluteUrl(path: String?): String? {
             if (path.isNullOrEmpty()) return null
-            return if (path.startsWith("http")) path else SERVER_URL + path
+            return if (path.startsWith("http")) ServerPool.rebase(path) else SERVER_URL + path
         }
 
         /** Ідентифікатор чату двох користувачів (той самий алгоритм, що й на сервері та у старих версіях). */
@@ -97,7 +99,7 @@ class KishkaManager(ctx: Context) {
         /** Повертає відносну частину посилання (для відправлення на сервер). */
         fun relativeUrl(url: String?): String? {
             if (url.isNullOrEmpty()) return null
-            return if (url.startsWith(SERVER_URL)) url.removePrefix(SERVER_URL) else url
+            return ServerPool.stripBase(url)
         }
 
         /** Каже серверу, хто ми (і наш push-токен), та повертає в активний чат. Викликається при кожному (пере)підключенні. */
@@ -154,7 +156,14 @@ class KishkaManager(ctx: Context) {
                         rememberUpgrade = true // після першого вдалого WebSocket наступні підключення одразу йдуть через нього (голос не «рветься» на запасному каналі)
                     }
                     socketInstance = IO.socket(SERVER_URL, options)
+                    socketInstance?.on(Socket.EVENT_DISCONNECT) {
+                        ServerPool.reportDisconnected()
+                    }
+                    socketInstance?.on(Socket.EVENT_CONNECT_ERROR) {
+                        ServerPool.reportDisconnected()
+                    }
                     socketInstance?.on(Socket.EVENT_CONNECT) {
+                        ServerPool.reportConnected()
                         sendIdentify()
                         try {
                             connectHook?.invoke()
@@ -175,6 +184,7 @@ class KishkaManager(ctx: Context) {
         get() = getSocket()
 
     init {
+        ServerPool.init(context)
         ensureConnected()
         createMessageNotificationChannel()
     }
