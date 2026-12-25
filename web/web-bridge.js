@@ -10,16 +10,17 @@
 
     var CFG = window.KISHKA_WEB || {};
     var SERVER = String(CFG.server || '').replace(/\/+$/, '');
-    var GAME_ID = CFG.game || 'realistic_cars';
+    // Сторінка гри може сама назвати свою гру (SCP: Laboratory — scp.html): window.KISHKA_WEB_GAME / KISHKA_WEB_AVATAR, їх вставляє build-site.js
+    var GAME_ID = window.KISHKA_WEB_GAME || CFG.game || 'realistic_cars';
     var HOME = CFG.home || 'index.html';
     var SESSION_KEY = 'kishkablox.web.session';
     var LANG_KEY = 'kishkablox.web.lang';
     var INVERT_KEY = 'kishkablox.web.invertCamera';
     var JOIN_TIMEOUT_MS = 12000;
     var JOIN_ATTEMPTS = 4;
-    var AVATAR = CFG.avatar || 'Assets/Kishkablox.png';
+    var AVATAR = window.KISHKA_WEB_AVATAR || CFG.avatar || 'Assets/Kishkablox.png';
     var MENU_ICON = CFG.menuIcon || 'Assets/logo_watermark.png';       // значок кнопки меню — логотип Kishka (а не «три смуги»)
-    var RPC_EVENTS = { blox_chat: 1, blox_door_code: 1, blox_door_open: 1, blox_nuke_launch: 1, blox_game_respawn: 1 };      // що гра може просити в сервера
+    var RPC_EVENTS = { blox_chat: 1, blox_door_code: 1, blox_door_open: 1, blox_nuke_launch: 1, blox_game_respawn: 1, scp_door_toggle: 1, scp_teleport: 1 };      // що гра може просити в сервера
 
     // ------------------------------------------------------------------ мова й написи (uk / ru / en)
     function pickLang() {
@@ -342,7 +343,7 @@
         socket.on('blox_game_cars', function (data) { toGame('cars', data); });
         socket.on('blox_car_tick', function (arr) { toGame('carTick', arr); });
         // нові події гри: чат, двері коробки на вершині, ядерна подія
-        ['blox_chat_msg', 'blox_door', 'blox_nuke'].forEach(function (ev) { socket.on(ev, function (data) { toGame('serverEvent', ev, data); }); });
+        ['blox_chat_msg', 'blox_door', 'blox_nuke', 'scp_door'].forEach(function (ev) { socket.on(ev, function (data) { toGame('serverEvent', ev, data); }); });
         socket.on('blox_game_kicked', function (data) {
             if (leaving) return;
             joined = false;
@@ -413,6 +414,14 @@
             if (document.readyState !== 'loading') showError(t('e_lib'));
             return;
         }
+        // Основний сервер отримує до 5 хвилин, щоб запуститись; не запустився — запасний зі servers.json (web/server-pool.js)
+        if (window.KishkaServers) {
+            window.KishkaServers.resolve({ file: 'servers.json', fallback: [SERVER], onWait: function () { if (ui && ui.load && ui.load.style.display !== 'none') ui.loadMsg.textContent = t('waking'); } })
+                .then(function (r) { openSocket(r.base); });
+        } else openSocket(SERVER);
+    }
+    function openSocket(base) {
+        SERVER = base;
         socket = window.io(SERVER, { transports: ['websocket', 'polling'], reconnection: true, reconnectionDelay: 1000, reconnectionDelayMax: 5000, timeout: 20000 });
         wireSocket();
         window.addEventListener('beforeunload', function () { try { if (socket && joined) socket.emit('blox_game_leave'); } catch (e) { /* ignore */ } });
