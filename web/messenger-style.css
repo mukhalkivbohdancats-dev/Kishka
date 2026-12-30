@@ -270,3 +270,11 @@ svg { display: block; fill: currentColor; }
 
 .bxlogout.bxdl { color: var(--p); text-decoration: none; }
 a.bxlogout { box-sizing: border-box; }
+
+/* дві кнопки на сторінці гри: синя (онлайн) і коротша сіра праворуч (офлайн) */
+.bxbtns { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.bxbtns .bxplay { margin-top: 0; }
+.bxoff { width: 96px; height: 46px; border: 0; border-radius: 10px; background: #B9B9C2; color: #3C3C46; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 13px; font-weight: 600; padding: 0; }
+.bxoff:disabled { cursor: default; }
+.bxoff svg { width: 20px; height: 20px; }
+.bxspin.dark { width: 26px; height: 26px; border-width: 3px; border-color: rgba(60,60,70,.25); border-top-color: #3C3C46; }
