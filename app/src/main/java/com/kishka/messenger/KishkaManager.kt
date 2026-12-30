@@ -185,6 +185,7 @@ class KishkaManager(ctx: Context) {
 
     init {
         ServerPool.init(context)
+        BloxInstall.autoUpdate(context)            // автооновлення KishkaBlox — лише якщо його вже скачано
         ensureConnected()
         createMessageNotificationChannel()
     }
