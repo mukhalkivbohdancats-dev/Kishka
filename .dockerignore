@@ -1,4 +1,16 @@
+# Для образу сервера не потрібні ні Android-код, ні сайт, ні тести
+.git
+.github
 node_modules
+app/src
+app/build
+app/*.kts
+gradle
+*.gradle.kts
+web
+test
+calls
+_site
 *.md
 Dockerfile
 .dockerignore
