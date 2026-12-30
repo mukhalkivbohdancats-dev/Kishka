@@ -107,6 +107,10 @@ object BloxInstall {
     @Volatile private var running = false
     @Volatile private var checking = false
 
+    /** Автоматичну перевірку при запуску застосунку робимо не частіше, ніж раз на цей час. */
+    private const val AUTO_MIN_INTERVAL_MS = 30 * 60 * 1000L
+    @Volatile private var lastAuto = 0L
+
     private class FileInfo(val name: String, val size: Long, val sha256: String)
     private class Manifest(val version: String, val files: List<FileInfo>)
 
@@ -266,8 +270,29 @@ object BloxInstall {
     // ------------------------------------------------------------------ перевірка й установка оновлення
 
     /**
+     * АВТОМАТИЧНЕ оновлення KishkaBlox. Працює ЛИШЕ коли KishkaBlox уже скачано (установлено): тоді при запуску застосунку
+     * (не частіше ніж раз на 30 хвилин) перевіряється сервер і, якщо файли гри змінились, вони самі завантажуються й
+     * замінюються (перевірка sha256, безпечний відкат, стара версія лишається робочою при помилці).
+     * Якщо KishkaBlox НЕ скачано — нічого не робиться: установка лишається за кнопкою «Установити». Під час гри не оновлюємо.
+     */
+    fun autoUpdate(context: Context) {
+        val app = context.applicationContext
+        val now = System.currentTimeMillis()
+        if (now - lastAuto < AUTO_MIN_INTERVAL_MS) return
+        lastAuto = now
+        main.post {
+            if (running || checking || BloxGame.active) return@post
+            if (!filesPresent(app)) return@post          // не скачано — нічого не встановлюємо й не оновлюємо
+            check(app)                                   // виставляє phase (READY / INSTALLED), потрібний для перевірки оновлення
+            checkForUpdate(app)
+        }
+    }
+
+    /**
      * Запитує в сервера маніфест і порівнює його з файлами на телефоні. Якщо сервер недоступний — нічого не показуємо
-     * (не стверджуємо, що є нова версія, коли це неможливо перевірити).
+     * (не стверджуємо, що є нова версія, коли це неможливо перевірити). Знайшли нову версію й гра не запущена —
+     * оновлення починається САМЕ (кнопку «Оновити» тиснути не треба; вона лишається лише для повтору після помилки).
+     * Перевіряємо тільки встановлений KishkaBlox (phase READY / INSTALLED): нічого нового тут не встановлюється.
      */
     fun checkForUpdate(context: Context) {
         if (running || checking) return
@@ -293,7 +318,10 @@ object BloxInstall {
                 checking = false
                 if (!running && updateState != UpdateState.DOWNLOADING && updateState != UpdateState.VERIFYING && updateState != UpdateState.INSTALLING) {
                     if (ok && result) {
-                        if (updateState != UpdateState.ERROR) updateState = UpdateState.AVAILABLE
+                        if (updateState != UpdateState.ERROR) {
+                            updateState = UpdateState.AVAILABLE
+                            if (!BloxGame.active) startUpdate(app)           // автоматичне оновлення (KishkaBlox уже скачано)
+                        }
                     } else if (ok) {
                         if (updateState == UpdateState.AVAILABLE) updateState = UpdateState.NONE
                     }
@@ -370,8 +398,8 @@ object BloxInstall {
     // ------------------------------------------------------------------ запуск гри
 
     /**
-     * Перед входом в гру: файли на місці й цілі (розмір + sha256)? Мережа не потрібна. Нову версію гра сама не качає:
-     * оновлення робиться кнопкою «Оновити». onDone(true) — можна вантажити сторінку гри [entry] (game.html або scp.html;
+     * Перед входом в гру: файли на місці й цілі (розмір + sha256)? Мережа не потрібна (тому «Грати офлайн» працює без інтернету).
+     * Нові версії завантажуються автоматично (autoUpdate / checkForUpdate), не під час гри. onDone(true) — можна вантажити сторінку гри [entry] (game.html або scp.html;
      * якщо гра SCP додана вже після встановлення, її файлів ще немає — тоді результат false і застосунок радить натиснути «Оновити»).
      */
     fun verifyForPlay(context: Context, entry: String = "game.html", onDone: (Boolean) -> Unit) {
