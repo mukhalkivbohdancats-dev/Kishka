@@ -49,6 +49,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -113,6 +114,8 @@ object BloxGames {
 object BloxGame {
     /** Яка гра відкрита (плитка -> сторінка гри -> екран завантаження -> мережа). Ставиться при натисканні на плитку. */
     var current by mutableStateOf(BloxGames.cars)
+    /** Режим «Грати офлайн»: гра запускається без сервера (без входу в кімнату, без інших гравців), локально на пристрої. */
+    var offline by mutableStateOf(false)
     val GAME_ID: String get() = current.id
     val GAME_TITLE: String get() = current.title
 
@@ -159,6 +162,7 @@ object BloxGame {
     fun reset() {
         exit()
         detailOpen = false
+        offline = false
     }
 }
 
@@ -227,19 +231,20 @@ fun BloxGameTile(game: BloxGameDef, onClick: () -> Unit) {
  * праворуч від неї назва «Realistic cars», а під початком назви — синя кнопка запуску.
  */
 @Composable
-fun BloxGameDetail(onBack: () -> Unit, onPlay: () -> Unit) {
+fun BloxGameDetail(lang: String, onBack: () -> Unit, onPlay: () -> Unit) {
     BackHandler(onBack = onBack)
-    // Після натискання синя кнопка 3 секунди показує круговий індикатор, потім відкривається вікно гри
-    var starting by remember { mutableStateOf(false) }
-    LaunchedEffect(starting) {
-        if (starting) {
+    // Після натискання кнопка (синя — онлайн, сіра — офлайн) 3 секунди показує круговий індикатор, потім відкривається вікно гри
+    var mode by remember { mutableStateOf(0) }          // 0 — нічого не натиснуто, 1 — гра онлайн, 2 — гра офлайн
+    val starting = mode != 0
+    LaunchedEffect(mode) {
+        if (mode != 0) {
             delay(PLAY_LOADING_MS)
             onPlay()
         }
     }
-    // Повернулись із гри: кнопка знову активна
+    // Повернулись із гри: кнопки знову активні
     LaunchedEffect(BloxGame.active) {
-        if (!BloxGame.active) starting = false
+        if (!BloxGame.active) mode = 0
     }
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)) {
@@ -267,19 +272,54 @@ fun BloxGameDetail(onBack: () -> Unit, onPlay: () -> Unit) {
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    Box(
-                        modifier = Modifier
-                            .width(132.dp)
-                            .height(46.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(BloxBlue)
-                            .clickable(enabled = !starting) { starting = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (starting) {
-                            CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
-                        } else {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+                    // Два режими: синя кнопка — грати онлайн (з іншими гравцями), коротша сіра праворуч — грати офлайн (без інтернету)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .width(132.dp)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(BloxBlue)
+                                .clickable(enabled = !starting) {
+                                    BloxGame.offline = false
+                                    mode = 1
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (mode == 1) {
+                                CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
+                            } else {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(96.dp)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFFB9B9C2))
+                                .clickable(enabled = !starting) {
+                                    BloxGame.offline = true
+                                    mode = 2
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (mode == 2) {
+                                CircularProgressIndicator(color = Color(0xFF3C3C46), strokeWidth = 3.dp, modifier = Modifier.size(26.dp))
+                            } else {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.WifiOff, contentDescription = null, tint = Color(0xFF3C3C46), modifier = Modifier.size(20.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        BloxStrings.get("play_offline", lang),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF3C3C46),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -293,7 +333,13 @@ fun BloxGameDetail(onBack: () -> Unit, onPlay: () -> Unit) {
  *  WebView -> застосунок: ready (сторінка готова), started (перший кадр), state (мій стан), fail (немає WebGL).
  *  Сервер -> WebView: start / resync / roster / tick (див. blox_game/game.js).
  */
-internal class BloxGameController(private val appContext: Context, private val email: String, private val lang: String) {
+internal class BloxGameController(
+    private val appContext: Context,
+    private val email: String,
+    private val lang: String,
+    /** Офлайн: жодних підключень до сервера; гра (game.js / scp_game.js) сама запускає локальний світ. */
+    private val offline: Boolean = false
+) {
     private val main = Handler(Looper.getMainLooper())
     private var webView: WebView? = null
 
@@ -364,7 +410,7 @@ internal class BloxGameController(private val appContext: Context, private val e
     }
 
     init {
-        try {
+        if (!offline) try {
             BloxNet.identifyAs(email)
             val s = BloxNet.socket()
             s.on("blox_game_tick", tickListener)
@@ -396,14 +442,28 @@ internal class BloxGameController(private val appContext: Context, private val e
     }
 
     inner class Bridge {
+        /** Гра питає, чи це режим «Грати офлайн» (тоді вона не звертається до сервера й сама запускає локальний світ). */
+        @JavascriptInterface
+        fun isOffline(): Boolean = offline
+
+        /** Нік для локальної гри. */
+        @JavascriptInterface
+        fun offlineNick(): String = BloxAuth.nick.ifBlank { "Player" }
+
         @JavascriptInterface
         fun ready() {
             main.post {
                 if (!disposed) {
                     pageReady = true
-                    pendingFirstJoin = true
                     applyConfig()
-                    join(true)
+                    if (offline) {
+                        // Офлайн: сервера немає, у списку гравців лише я
+                        BloxGame.myId = 1
+                        BloxGame.players = listOf(BloxPlayerInfo(1, BloxAuth.nick.ifBlank { "Player" }))
+                    } else {
+                        pendingFirstJoin = true
+                        join(true)
+                    }
                 }
             }
         }
@@ -479,6 +539,7 @@ internal class BloxGameController(private val appContext: Context, private val e
 
         @JavascriptInterface
         fun carSpawn(type: String, x: Double, y: Double, z: Double, ry: Double) {
+            if (offline) return
             main.post { spawnCar(type, x, y, z, ry) }
         }
 
@@ -708,6 +769,12 @@ internal class BloxGameController(private val appContext: Context, private val e
      * onResult(true) — готово; false — сервер не відповів за 5 с або відхилив (з причиною в Logcat).
      */
     fun respawn(onResult: (Boolean) -> Unit) {
+        if (offline) {
+            // Офлайн: сервер не потрібен — гра сама повертає персонажа на майданчик
+            js("KishkaGame.respawn({x:0,y:1,z:0,ry:0})")
+            onResult(true)
+            return
+        }
         val answered = java.util.concurrent.atomic.AtomicBoolean(false)
         try {
             BloxNet.socket().emit("blox_game_respawn", JSONObject(), Ack { args ->
@@ -741,6 +808,7 @@ internal class BloxGameController(private val appContext: Context, private val e
 
     /** Меню «скарга»: сервер пише скаргу в журнал Render. */
     fun reportPlayer(id: Int, onResult: (Boolean) -> Unit) {
+        if (offline) { onResult(false); return }
         val answered = java.util.concurrent.atomic.AtomicBoolean(false)
         try {
             BloxNet.socket().emit("blox_game_report", JSONObject().put("target", id), Ack { args ->
@@ -765,6 +833,7 @@ internal class BloxGameController(private val appContext: Context, private val e
     /** Чому гра не запустилась за відведений час: файли гри, сервер чи графіка. */
     fun timeoutReason(): String = when {
         !pageReady -> "err_game_files"
+        offline -> "err_webgl"
         !joinedOnce -> if (connected()) "join_timeout" else "err_server_down"
         else -> "err_webgl"
     }
@@ -781,7 +850,7 @@ internal class BloxGameController(private val appContext: Context, private val e
     /** Вихід з гри: сервер прибирає гравця зі списку, застосунок повертає вкладки й вертикальне положення. */
     fun exitGame(tellServer: Boolean) {
         if (disposed) return
-        if (tellServer) {
+        if (tellServer && !offline) {
             try {
                 BloxNet.socket().emit("blox_game_leave", JSONObject())
             } catch (e: Exception) {
@@ -794,7 +863,7 @@ internal class BloxGameController(private val appContext: Context, private val e
     fun dispose() {
         if (disposed) return
         disposed = true
-        try {
+        if (!offline) try {
             val s = BloxNet.socket()
             s.off("blox_game_tick", tickListener)
             s.off("blox_game_roster", rosterListener)
@@ -842,7 +911,7 @@ fun BloxGameScreen(lang: String, email: String) {
     var minTimePassed by remember { mutableStateOf(false) }
     val controller = remember {
         BloxGame.loadSettings(context)
-        BloxGameController(context.applicationContext, email, lang)
+        BloxGameController(context.applicationContext, email, lang, BloxGame.offline)
     }
 
     // Ігрове положення пристрою (горизонтальне, як у Brawl Stars і Roblox), системні панелі сховано
