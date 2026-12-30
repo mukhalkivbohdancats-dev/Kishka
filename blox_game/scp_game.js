@@ -22,8 +22,21 @@
         var a = window.Android;
         return a && a[name] !== undefined ? function () { return a[name].apply(a, arguments); } : null;
     }
-    var standalone = !window.Android;       // відкрито в звичайному браузері без застосунку й без веб-мосту: локальна гра без мережі
+    // «Грати офлайн»: застосунок (Android.isOffline()) або сайт (?offline=1) запускає лабораторію без сервера: локальний світ, двері й телепорти
+    // працюють на пристрої, інших гравців немає.
+    function isOffline() {
+        try { if (window.Android && typeof window.Android.isOffline === 'function' && window.Android.isOffline()) return true; } catch (e) { /* немає */ }
+        return /[?&]offline=1(&|$)/.test(String(window.location && window.location.search));
+    }
+    var offline = isOffline();
+    var standalone = !window.Android || offline;       // без застосунку (перевірка в браузері) або офлайн: локальна гра без мережі
     var N = { ready: nativeFn('ready'), started: nativeFn('started'), failReason: nativeFn('failReason'), fail: nativeFn('fail'), log: nativeFn('log'), sendState: nativeFn('sendState'), rpc: nativeFn('rpc') };
+    if (offline) { N.sendState = null; N.rpc = null; }
+    function offlineNick() {
+        try { if (window.Android && typeof window.Android.offlineNick === 'function') { var n = String(window.Android.offlineNick() || '').trim(); if (n) return n.slice(0, 20); } } catch (e) { /* немає */ }
+        try { var ss = JSON.parse(sessionStorage.getItem('kishkablox.web.session') || 'null'); if (ss && ss.nick) return String(ss.nick).slice(0, 20); } catch (e2) { /* немає */ }
+        return 'Player';
+    }
     function call(fn) {
         if (!fn) return;
         try { fn.apply(null, Array.prototype.slice.call(arguments, 1)); } catch (e) { /* застосунок закрив гру */ }
@@ -1329,9 +1342,9 @@
         }, false);
         nlog('SCP: Laboratory запущено, якість ' + TIER);
         window.requestAnimationFrame(frame);
-        if (N.ready) call(N.ready);
-        else if (standalone) {
-            setTimeout(function () { window.KishkaGame.start({ id: 1, nick: 'Player', x: 0, y: 1, z: 0, players: [], scpDoors: [] }); }, 50);
+        call(N.ready);
+        if (standalone) {
+            setTimeout(function () { if (!started) window.KishkaGame.start({ id: 1, nick: offlineNick(), x: 0, y: 1, z: 0, players: [], scpDoors: [] }); }, 50);
         }
     }
 
