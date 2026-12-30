@@ -108,6 +108,7 @@ object BloxStrings {
             "reject" to "Відхилити",
             "delete_friend" to "Видалити друга",
             "retry" to "Повторити",
+            "play_offline" to "Офлайн",
             "login_title" to "Вхід у KishkaBlox",
             "register_title" to "Створити акаунт KishkaBlox",
             "nick" to "Нікнейм",
@@ -212,6 +213,7 @@ object BloxStrings {
             "reject" to "Отклонить",
             "delete_friend" to "Удалить друга",
             "retry" to "Повторить",
+            "play_offline" to "Офлайн",
             "login_title" to "Вход в KishkaBlox",
             "register_title" to "Создать аккаунт KishkaBlox",
             "nick" to "Никнейм",
@@ -316,6 +318,7 @@ object BloxStrings {
             "reject" to "Reject",
             "delete_friend" to "Delete friend",
             "retry" to "Retry",
+            "play_offline" to "Offline",
             "login_title" to "Log in to KishkaBlox",
             "register_title" to "Create a KishkaBlox account",
             "nick" to "Nickname",
@@ -939,7 +942,7 @@ private fun BloxHome(lang: String, avatarUrl: String) {
             BloxAddFriendsScreen(lang = lang, onBack = { addFriendsOpen = false })
         } else if (BloxGame.detailOpen) {
             // Сторінка гри: стрілочка назад, аватарка, назва і синя кнопка
-            BloxGameDetail(onBack = { BloxGame.detailOpen = false }, onPlay = { BloxGame.enter() })
+            BloxGameDetail(lang = lang, onBack = { BloxGame.detailOpen = false }, onPlay = { BloxGame.enter() })
         } else {
             Row(modifier = Modifier.fillMaxSize()) {
                 BloxRail(lang = lang, page = page, onSelect = { page = it })
