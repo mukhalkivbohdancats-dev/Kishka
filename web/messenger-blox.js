@@ -132,6 +132,8 @@
 
     // Ігри вкладки. page — сторінка гри на сайті (папка blox/ збирається з blox_game/ репозиторію, див. web/build-site.js).
     // Лише на сайті: кнопка «Завантажити застосунок» (веде на download.html, а та САМА качає найновіший APK з розділу Releases)
+    // Підпис сірої кнопки «Грати офлайн» (як у застосунку: коротша сіра кнопка праворуч від синьої)
+    var OFF = { uk: 'Офлайн', ru: 'Офлайн', en: 'Offline' };
     var DL = { uk: 'Завантажити застосунок для Android', ru: 'Скачать приложение для Android', en: 'Download the Android app' };
     var GAMES = [
         { id: 'realistic_cars', title: 'Realistic cars', page: 'blox/game.html', icon: 'realisticCars' },
@@ -147,6 +149,7 @@
         play: '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',
         down: '<svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2z"/></svg>',
         exit: '<svg viewBox="0 0 24 24"><path d="M10.09 15.59 11.5 17l5-5-5-5-1.41 1.41L12.67 11H3v2h9.67zM19 3H5a2 2 0 0 0-2 2v4h2V5h14v14H5v-4H3v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2z"/></svg>',
+        wifioff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 9a15 15 0 0 1 20 0"/><path d="M5.5 12.5a10 10 0 0 1 13 0"/><path d="M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/><path d="M4 3l16 18"/></svg>',
         eye: '<svg viewBox="0 0 24 24"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>',
         eyeoff: '<svg viewBox="0 0 24 24"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46A11.8 11.8 0 0 0 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78 3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></svg>',
         clock: '<svg viewBox="0 0 24 24"><circle cx="9.5" cy="7.5" r="4.2"/><path d="M1 21a8.5 8.5 0 0 1 17 0z" transform="translate(0 -2.5)"/><circle cx="17.4" cy="17" r="6.3" fill="#fff"/><circle cx="17.4" cy="17" r="4.9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M17.4 17V14M17.4 17l2.3 1.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>'
@@ -160,7 +163,7 @@
         var page = 0;            // 0 — Головна, 1 — Ще
         var addOpen = false;     // екран «Додати друзів»
         var gameOpen = null;     // відкрита сторінка гри (об'єкт із GAMES)
-        var starting = false;    // синя кнопка показує круговий індикатор
+        var starting = 0;        // 0 — нічого; 1 — натиснули синю (онлайн), 2 — сіру (офлайн): відповідна кнопка показує круговий індикатор
         var pollTimer = null, seq = 0;
         var loginState = { register: null, nick: '', pass: '', show: false, error: '', busy: false };
 
@@ -335,7 +338,7 @@
                 var t = el('button', 'bxtile'); t.type = 'button';
                 var im = el('img'); im.src = imgUrl(g.icon); im.alt = ''; t.appendChild(im);
                 t.appendChild(txt('span', null, g.title));
-                t.addEventListener('click', function () { gameOpen = g; starting = false; render(); });
+                t.addEventListener('click', function () { gameOpen = g; starting = 0; render(); });
                 tiles.appendChild(t);
             });
             col.appendChild(tiles);
@@ -409,23 +412,35 @@
             col.appendChild(back);
             var row = el('div', 'bxgamerow'), im = el('img'); im.src = imgUrl(gameOpen.icon); im.alt = ''; row.appendChild(im);
             var info = el('div', 'bxgameinfo'); info.appendChild(txt('div', 'bxgametitle', gameOpen.title));
-            var play = el('button', 'bxplay'); play.type = 'button'; play.disabled = starting;
-            if (starting) play.appendChild(el('div', 'bxspin white')); else play.appendChild(icon('play'));
-            play.addEventListener('click', function () { startGame(gameOpen); });
-            info.appendChild(play); row.appendChild(info); col.appendChild(row); wrap.appendChild(col); return wrap;
+            var btns = el('div', 'bxbtns');
+            var play = el('button', 'bxplay'); play.type = 'button'; play.disabled = starting !== 0;
+            if (starting === 1) play.appendChild(el('div', 'bxspin white')); else play.appendChild(icon('play'));
+            play.addEventListener('click', function () { startGame(gameOpen, false); });
+            // Другий режим: коротша сіра кнопка праворуч від синьої — гра без сервера (на цьому пристрої)
+            var off = el('button', 'bxoff'); off.type = 'button'; off.disabled = starting !== 0;
+            if (starting === 2) off.appendChild(el('div', 'bxspin dark'));
+            else { off.appendChild(icon('wifioff')); off.appendChild(txt('span', null, OFF[ctx.lang()] || OFF.en)); }
+            off.addEventListener('click', function () { startGame(gameOpen, true); });
+            btns.appendChild(play); btns.appendChild(off); info.appendChild(btns); row.appendChild(info); col.appendChild(row); wrap.appendChild(col); return wrap;
         }
 
         // Після кнопки — 3 с круговий індикатор (як у застосунку), у цей час отримуємо токен для сторінки гри; далі відкривається гра
-        function startGame(game) {
-            if (starting) return; starting = true; render();
+        function startGame(game, offline) {
+            if (starting) return; starting = offline ? 2 : 1; render();
             var minDone = false, res;
+            if (offline) {
+                // Офлайн: токен і сервер не потрібні; сторінка гри відкривається з ?offline=1 і запускає локальний світ
+                try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: '', nick: st.nick || 'Player', email: email })); } catch (e) { /* ignore */ }
+                setTimeout(function () { if (!dead) window.location.href = game.page + '?offline=1'; }, PLAY_LOADING_MS);
+                return;
+            }
             function go() {
                 if (dead || !minDone || res === undefined) return;
                 if (res && res.success && res.token) {
                     try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: res.token, nick: res.nick, email: res.email })); } catch (e) { /* ignore */ }
                     window.location.href = game.page; return;
                 }
-                starting = false; render(); ctx.notice(res && res.code === 'not_logged_in' ? B('join_not_logged_in') : B('err_error'));
+                starting = 0; render(); ctx.notice(res && res.code === 'not_logged_in' ? B('join_not_logged_in') : B('err_error'));
             }
             setTimeout(function () { minDone = true; go(); }, PLAY_LOADING_MS);
             request('blox_web_token', {}, function (r) { res = r || { success: false }; go(); });
