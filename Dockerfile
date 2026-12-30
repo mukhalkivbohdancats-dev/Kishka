@@ -13,4 +13,7 @@ RUN npm install --omit=dev --omit=optional --no-audit --no-fund
 COPY . .
 ENV NODE_ENV=production
 ENV ENTRY=server.js
+# Порт за замовчуванням (Cloud Run / Railway / Koyeb самі підставляють свій PORT; Northflank та інші беруть відкритий порт звідси)
+ENV PORT=8080
+EXPOSE 8080
 CMD ["sh", "-c", "exec node $ENTRY"]
