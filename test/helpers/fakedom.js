@@ -63,7 +63,7 @@ function loadGame(opts) {
     ['carsPanel', 'carAct'].forEach((id) => doc.getElementById(id).classList.add('hidden'));   // як у game.html
     const calls = [];
     const rafs = [];
-    const android = opts && opts.noAndroid ? undefined : new Proxy({}, { get: (t, k) => (typeof k === 'string' ? (...a) => { calls.push([k, ...a]); } : undefined) });
+    const android = opts && opts.noAndroid ? undefined : (opts && opts.android) || new Proxy({}, { get: (t, k) => (typeof k === 'string' ? (...a) => { calls.push([k, ...a]); } : undefined) });
     const win = {
         document: doc, Android: android, devicePixelRatio: 1, innerWidth: 800, innerHeight: 400,
         addEventListener() {}, removeEventListener() {}, setTimeout, clearTimeout, setInterval, clearInterval,
