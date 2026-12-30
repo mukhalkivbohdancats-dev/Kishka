@@ -186,6 +186,14 @@ function build(srcRoot, outDir, opts) {
         notFound = buildMessenger(srcRoot, outDir, '/', opts);
     }
     fs.writeFileSync(path.join(outDir, '404.html'), notFound);
+    // download.html: версія APK з рядка APP_VERSION у .github/workflows/build.yml (запасне значення; сторінка сама читає свіжий build.yml з GitHub)
+    try {
+        const yml = fs.readFileSync(path.join(srcRoot, '.github', 'workflows', 'build.yml'), 'utf8');
+        const m = /^[ \t]*APP_VERSION:[ \t]*["']?([0-9][0-9A-Za-z._-]*)["']?/m.exec(yml);
+        const dlFile = path.join(outDir, 'download.html');
+        if (m && fs.existsSync(dlFile)) fs.writeFileSync(dlFile, fs.readFileSync(dlFile, 'utf8').replace("var BUILD_VERSION = '';", "var BUILD_VERSION = '" + m[1] + "';"));
+        else if (!m) console.warn('УВАГА: у build.yml немає рядка APP_VERSION — download.html качатиме найновіший реліз');
+    } catch (e) { console.warn('УВАГА: build.yml не прочитано (' + e.message + ') — download.html качатиме найновіший реліз'); }
     // servers.json (основний і запасні сервери) — у кожну папку, де є сторінка, що підключається до сервера
     const serversFile = path.join(srcRoot, 'servers.json');
     for (const d of (layout === 'blox' ? [outDir, path.join(outDir, 'messenger')] : [outDir, path.join(outDir, 'blox')])) fs.copyFileSync(serversFile, path.join(d, 'servers.json'));
