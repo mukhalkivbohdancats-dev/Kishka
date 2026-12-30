@@ -593,7 +593,12 @@ test('збирання сайту (layout messenger): /blox/ веде на вк�
         // посилання «Завантажити застосунок» веде на download.html, а та — на Releases (папки apk/ більше немає)
         assert.ok(/apk: 'https:\/\/kishka-messenger\.github\.io\/download\.html'/.test(fs.readFileSync(path.join(out, 'messenger-config.js'), 'utf8')) || /download\.html/.test(fs.readFileSync(path.join(out, 'messenger-config.js'), 'utf8')));
         const dl = fs.readFileSync(path.join(out, 'download.html'), 'utf8');
-        assert.ok(/REPO = 'mukhalkivbohdancats-dev\/Kishka'/.test(dl) && /ASSET = 'KishkaMessenger\.apk'/.test(dl) && /api\.github\.com\/repos\//.test(dl) && /\/releases\/latest/.test(dl) && /releases\/latest\/download\/KishkaMessenger\.apk/.test(dl) && !/\/apk\//.test(dl));
+        const ymlVer = /^[ \t]*APP_VERSION:[ \t]*["']?([0-9][0-9A-Za-z._-]*)["']?/m.exec(fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'build.yml'), 'utf8'))[1];
+        // версія з build.yml: вписана під час збирання (запасна) і зчитується на сторінці з GitHub (основна); кнопки «Усі релізи» немає
+        assert.ok(dl.includes("var BUILD_VERSION = '" + ymlVer + "';"), 'у download.html версія з build.yml: ' + ymlVer);
+        assert.ok(/raw\.githubusercontent\.com\/' \+ REPO \+ '\/main\/\.github\/workflows\/build\.yml/.test(dl) && /APP_VERSION/.test(dl), 'сторінка читає build.yml');
+        assert.ok(/REPO = 'mukhalkivbohdancats-dev\/Kishka'/.test(dl) && /api\.github\.com\/repos\//.test(dl) && /releases\/download\/v/.test(dl) && !/\/apk\//.test(dl));
+        assert.ok(!/id="rel"/.test(dl) && !/Усі релізи|Все релизы|All releases/.test(dl), 'кнопки «Усі релізи» на сторінці завантаження немає');
         const servers = JSON.parse(fs.readFileSync(path.join(out, 'servers.json'), 'utf8'));
         assert.ok(Array.isArray(servers.main) && servers.main[0] === 'https://kishka.onrender.com' && Array.isArray(servers.call));
     } finally { fs.rmSync(out, { recursive: true, force: true }); }
