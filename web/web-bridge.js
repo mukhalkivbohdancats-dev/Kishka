@@ -13,6 +13,8 @@
     // Сторінка гри може сама назвати свою гру (SCP: Laboratory — scp.html): window.KISHKA_WEB_GAME / KISHKA_WEB_AVATAR, їх вставляє build-site.js
     var GAME_ID = window.KISHKA_WEB_GAME || CFG.game || 'realistic_cars';
     var HOME = CFG.home || 'index.html';
+    // «Грати офлайн» (?offline=1): без входу на сервер — гра запускає локальний світ сама (див. isOffline() у game.js / scp_game.js)
+    var OFFLINE = /[?&]offline=1(&|$)/.test(String(window.location.search || ''));
     var SESSION_KEY = 'kishkablox.web.session';
     var LANG_KEY = 'kishkablox.web.lang';
     var INVERT_KEY = 'kishkablox.web.invertCamera';
@@ -83,7 +85,7 @@
     function goHome() { window.location.href = HOME; }
 
     var session = readSession();
-    if (!session && !CFG.noRedirect) { goHome(); return; }       // без входу на сторінку гри не пускаємо
+    if (!session && !CFG.noRedirect && !OFFLINE) { goHome(); return; }       // без входу на сторінку гри не пускаємо (крім режиму офлайн)
 
     // ------------------------------------------------------------------ стан
     var socket = null;
@@ -248,6 +250,7 @@
         if (ui) ui.paintSwitch();
     }
     function respawn() {
+        if (OFFLINE) { toGame('respawn', { x: 0, y: 1, z: 0, ry: 0 }); return; }       // офлайн: сервер не потрібен
         if (!socket || !joined) return;
         socket.emit('blox_game_respawn', function (res) {
             if (res && res.success) toGame('respawn', { x: res.x, y: res.y, z: res.z, ry: res.ry });
@@ -354,9 +357,17 @@
 
     // ------------------------------------------------------------------ те, що гра бачить як «застосунок»
     window.Android = {
+        // Гра питає, чи це «Грати офлайн»; тоді вона не звертається до сервера й сама запускає локальний світ
+        isOffline: function () { return OFFLINE; },
+        offlineNick: function () { return session && session.nick ? String(session.nick) : 'Player'; },
         ready: function () {
             readyCalled = true;
             buildUi();
+            if (OFFLINE) {
+                myId = 1; players = { 1: (session && session.nick) || 'Player' };
+                if (ui) renderPlayers();
+                return;
+            }
             if (identified && !joined) join(!joinedOnce);
         },
         started: function () { if (ui) ui.load.style.display = 'none'; },
@@ -409,6 +420,7 @@
     };
 
     function start() {
+        if (OFFLINE) return;                                       // офлайн: жодних підключень
         if (typeof window.io !== 'function') {
             document.addEventListener('DOMContentLoaded', function () { showError(t('e_lib')); });
             if (document.readyState !== 'loading') showError(t('e_lib'));
