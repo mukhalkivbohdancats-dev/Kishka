@@ -40,12 +40,25 @@
         var a = window.Android;
         return a && a[name] !== undefined ? function () { return a[name].apply(a, arguments); } : null;
     }
-    var standalone = !window.Android;       // відкрито в звичайному браузері (для перевірки): локальна гра без мережі
+    // «Грати офлайн»: застосунок (Android.isOffline()) або сайт (?offline=1) запускає гру без сервера — як у браузері без застосунку:
+    // локальний світ, власні машини, без інших гравців. Зв'язок із застосунком лишається лише для екрана завантаження й журналу.
+    function isOffline() {
+        try { if (window.Android && typeof window.Android.isOffline === 'function' && window.Android.isOffline()) return true; } catch (e) { /* немає */ }
+        return /[?&]offline=1(&|$)/.test(String(window.location && window.location.search));
+    }
+    var offline = isOffline();
+    var standalone = !window.Android || offline;       // без застосунку (перевірка в браузері) або офлайн: локальна гра без мережі
     var N = {
         ready: nativeFn('ready'), started: nativeFn('started'), fail: nativeFn('fail'), failReason: nativeFn('failReason'),
         log: nativeFn('log'), sendState: nativeFn('sendState'), oldState: nativeFn('state'),
         carSpawn: nativeFn('carSpawn'), carRemove: nativeFn('carRemove'), rpc: nativeFn('rpc')
     };
+    if (offline) { N.sendState = null; N.oldState = null; N.carSpawn = null; N.carRemove = null; N.rpc = null; }
+    function offlineNick() {
+        try { if (window.Android && typeof window.Android.offlineNick === 'function') { var n = String(window.Android.offlineNick() || '').trim(); if (n) return n.slice(0, 20); } } catch (e) { /* немає */ }
+        try { var ss = JSON.parse(sessionStorage.getItem('kishkablox.web.session') || 'null'); if (ss && ss.nick) return String(ss.nick).slice(0, 20); } catch (e2) { /* немає */ }
+        return 'Player';
+    }
     function call(fn) {
         if (!fn) return;
         try { fn.apply(null, Array.prototype.slice.call(arguments, 1)); } catch (e) { /* застосунок закрив гру */ }
@@ -1901,7 +1914,8 @@
                         if (isFinite(ry)) { walker.ry = ry; cam.yaw = ry + Math.PI; }
                         lastSent = '';
                     },
-                    nativeRpc: (N && typeof N.rpc !== 'undefined') ? function (ev, json, id) { return N.rpc(ev, json, id); } : null, setBurn: setBurn, setTint: function (t) { worldTint = t; }, addShake: function (v) { shake = Math.max(shake, v); }
+                    // nativeRpc = null без сервера (браузер без застосунку / «Грати офлайн»): чат, двері з кодом і бомба працюють локально
+                    nativeRpc: (N && N.rpc) ? function (ev, json, id) { return N.rpc(ev, json, id); } : null, setBurn: setBurn, setTint: function (t) { worldTint = t; }, addShake: function (v) { shake = Math.max(shake, v); }
                 });
                 Feat.init();
             }
@@ -1921,10 +1935,10 @@
         applyLangToStaticUI();
         nlog('гра запущена, якість ' + TIER + ', кроки рельєфу ' + TIER_CFG.cell);
         window.requestAnimationFrame(frame);
-        if (N.ready) call(N.ready);
-        else if (standalone) {
+        call(N.ready);
+        if (standalone) {
             setTimeout(function () {
-                window.KishkaGame.start({ id: 1, nick: 'Player', x: 0, y: 1, z: 0, players: [], cars: [] });
+                if (!walker) window.KishkaGame.start({ id: 1, nick: offlineNick(), x: 0, y: 1, z: 0, players: [], cars: [] });
             }, 50);
         }
     }
